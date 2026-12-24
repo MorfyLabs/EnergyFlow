@@ -33,9 +33,9 @@ foreach ($versao in "Python", "Rust") {
     $instalador = (Get-Item "comparar\$versao\EnergyFlow-Setup.exe").Length / 1MB
     $disco = (Get-ChildItem $pasta -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
     $linhas += "| {0} | instalador {1:N1} MB, instalado {2:N1} MB | | | |" -f $versao, $instalador, $disco
-    Medir $versao "so na bandeja" '{"ip": "127.0.0.1", "pet": false}' "--bandeja"
-    Medir $versao "mascote solto parado" '{"ip": "127.0.0.1", "pet": true, "pet_parado": true}' "--bandeja"
-    Medir $versao "janela aberta" '{"ip": "127.0.0.1", "pet": false}' @()
+    Medir $versao "so na bandeja" '{"ip": "127.0.0.1:8765", "pet": false}' "--bandeja"
+    Medir $versao "mascote solto parado" '{"ip": "127.0.0.1:8765", "pet": true, "pet_parado": true}' "--bandeja"
+    Medir $versao "janela aberta" '{"ip": "127.0.0.1:8765", "pet": false}' @()
 }
 
 # quem tem a versão em Python aberta recebe a em Rust por cima

@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\comum.ps1"
 Set-DisplayResolution -Width 1920 -Height 1080 -Force
 $esp = Ligar-Esp
-Configurar '{"ip": "127.0.0.1", "pet": true, "pet_raio": 80, "pet_parado": true, "pet_x": 1650, "pet_y": 300}'
+Configurar '{"ip": "127.0.0.1:8765", "pet": true, "pet_raio": 80, "pet_parado": true, "pet_x": 1650, "pet_y": 300}'
 
 $p = Start-Process target\release\EnergyFlow.exe -PassThru
 Start-Sleep -Seconds 10

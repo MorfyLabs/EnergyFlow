@@ -12,7 +12,10 @@ $dados = "$env:APPDATA\EnergyFlow"
 function Ligar-Esp {
     New-Item -ItemType Directory -Force "$env:TEMP\esp" | Out-Null
     '{"tensao": 11.9, "uptime": 280000}' | Set-Content -Encoding ascii "$env:TEMP\esp\api"
-    Start-Process python -ArgumentList "-m", "http.server", "80", "--bind", "127.0.0.1", "--directory", "$env:TEMP\esp" -WindowStyle Hidden -PassThru
+    $p = Start-Process python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", "$env:TEMP\esp" -WindowStyle Hidden -PassThru
+    Start-Sleep -Seconds 3
+    if (-not (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/api).Content) { throw "o ESP32 de mentira não respondeu" }
+    $p
 }
 
 function Configurar([string]$json) {
@@ -28,7 +31,12 @@ function Fotografar([string]$arquivo) {
     $foto.Save($arquivo)
 }
 
-function Janela { [Ef.U]::FindWindow("EnergyFlowJanela", $null) }
+# $null viraria um título vazio: é preciso o NullString para valer "qualquer título"
+function Janela {
+    $h = [Ef.U]::FindWindow("EnergyFlowJanela", [NullString]::Value)
+    if ($h -eq [IntPtr]::Zero) { throw "não achei a janela do EnergyFlow" }
+    $h
+}
 
 function Clicar([int]$x, [int]$y) {
     $h = Janela
