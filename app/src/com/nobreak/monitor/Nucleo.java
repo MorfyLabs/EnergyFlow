@@ -22,44 +22,65 @@ import java.net.HttpURLConnection;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.URL;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Leitura do ESP32 e historico, compartilhados pela tela e pelo servico. */
+/** Leitura do ESP32, historico e eventos, compartilhados pela tela e pelo servico. */
 final class Nucleo {
-    interface Ouvinte { void atualizou(); }
-    interface Retorno { void fim(String resultado); }
+    interface Ouvinte {
+        void atualizou();
 
-    static final class Ponto {
-        final long quando;
-        final float volts;
-        Ponto(long q, float v) { quando = q; volts = v; }
+        default void evento(int tipo) {
+        }
     }
+
+    interface Retorno { void fim(String resultado); }
 
     static final Handler UI = new Handler(Looper.getMainLooper());
     private static final ExecutorService REDE = Executors.newSingleThreadExecutor();
+    private static final ExecutorService SYNC = Executors.newSingleThreadExecutor();
+    static final ExecutorService DADOS = Executors.newSingleThreadExecutor(); // banco
     private static final List<Ouvinte> OUVINTES = new ArrayList<>();
 
-    static final List<Ponto> historico = new ArrayList<>(); // 1 h, um ponto a cada 10 s
     static SharedPreferences prefs;
+    static Banco banco;
     static boolean conectado, procurando;
     static float volts, celula;
     static int porcento;
     static long uptime, ultimaResposta;
+    static int versao; // muda quando entra evento ou historico novo
+    static String avisoSync = "Aguardando conex\u00e3o com o ESP32";
 
-    private static boolean rodando;
+    private static boolean rodando, sincronizando;
     private static ConnectivityManager cm;
     private static volatile Network wifi;
     private static int falhas;
-    private static long ultimaBusca = -100000;
+    private static long ultimaBusca = -100000, ultimaSync = -1000000;
+
+    // minuto que esta sendo acumulado para o historico
+    private static long minuto = -1, gravado = -100000, soma;
+    private static int quantos, menor, maior;
+
+    // estado usado para detectar eventos
+    private static int ultimoModo = Status.INDEFINIDO;
+    private static Boolean eraCheia;
+    private static boolean emQueda, avisouBaixa, semSinal;
+    private static long baixaDesde, ultimaBoa;
 
     static synchronized void iniciar(Context c) {
         if (prefs != null) return;
         Context app = c.getApplicationContext();
         prefs = app.getSharedPreferences("nobreak", Context.MODE_PRIVATE);
+        banco = new Banco(app);
+        DADOS.execute(banco::limparAntigos);
         ultimaResposta = SystemClock.elapsedRealtime();
+        // Uma queda em andamento so continua valendo se o app a viu ha pouco
+        emQueda = prefs.getLong("quedaDesde", 0) > 0 && agora() - prefs.getLong("vistoEm", 0) < 180;
 
         // Sem internet o Android pode preferir os dados moveis: prende o app ao Wi-Fi
         cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -75,6 +96,15 @@ final class Nucleo {
                         cm.bindProcessToNetwork(null);
                     }
                 });
+    }
+
+    /** Hora atual em segundos. */
+    static long agora() {
+        return System.currentTimeMillis() / 1000;
+    }
+
+    static boolean naBateria() {
+        return emQueda;
     }
 
     static void observar(Ouvinte o) {
@@ -93,7 +123,12 @@ final class Nucleo {
         if (OUVINTES.isEmpty()) {
             rodando = false;
             UI.removeCallbacks(consultar);
+            salvarMinuto();
         }
+    }
+
+    private static void avisarTodos() {
+        for (Ouvinte o : new ArrayList<>(OUVINTES)) o.atualizou();
     }
 
     private static final Runnable consultar = new Runnable() {
@@ -103,13 +138,13 @@ final class Nucleo {
             // Sem IP ou sem resposta: procura sozinho (menos vezes quando e so o servico)
             boolean telaAberta = false;
             for (Ouvinte o : OUVINTES) telaAberta |= o instanceof MainActivity;
-            long agora = SystemClock.elapsedRealtime();
+            long relogio = SystemClock.elapsedRealtime();
             final boolean buscar = wifi != null && (ip.isEmpty() || falhas >= 2)
-                    && agora - ultimaBusca >= (telaAberta ? 10000 : 60000);
+                    && relogio - ultimaBusca >= (telaAberta ? 10000 : 60000);
             if (buscar) {
-                ultimaBusca = agora;
+                ultimaBusca = relogio;
                 procurando = true;
-                for (Ouvinte o : new ArrayList<>(OUVINTES)) o.atualizou();
+                avisarTodos();
             }
             REDE.execute(() -> {
                 String alvo = ip;
@@ -123,7 +158,7 @@ final class Nucleo {
                 JSONObject lido = null;
                 if (!alvo.isEmpty()) {
                     try {
-                        lido = new JSONObject(http("http://" + alvo + "/api"));
+                        lido = new JSONObject(http("http://" + alvo + "/api", 2500));
                     } catch (Exception e) {
                         // sem resposta: vira "desconectado"
                     }
@@ -140,25 +175,168 @@ final class Nucleo {
     private static void aplicar(JSONObject j) {
         conectado = j != null && j.has("tensao");
         falhas = conectado ? 0 : falhas + 1;
+        long relogio = SystemClock.elapsedRealtime();
         if (conectado) {
             volts = (float) j.optDouble("tensao");
-            celula = (float) j.optDouble("celula");
             uptime = j.optLong("uptime");
-            ultimaResposta = SystemClock.elapsedRealtime();
+            ultimaResposta = relogio;
             Status.atualizar();
             celula = volts / 3f;
             porcento = Detector.porcentagem(volts);
-            int n = historico.size();
-            if (n == 0 || ultimaResposta - historico.get(n - 1).quando >= 10000) {
-                historico.add(new Ponto(ultimaResposta, volts));
-            }
-            while (!historico.isEmpty() && ultimaResposta - historico.get(0).quando > 3600000) {
-                historico.remove(0);
-            }
+            acumular(Math.round(volts * 1000));
+            detectar(relogio);
+            sincronizar(false);
+        } else if (!semSinal && !prefs.getString("ip", "").isEmpty()
+                && relogio - ultimaResposta > 90000) {
+            semSinal = true;
+            registrar(Evento.SEM_SINAL);
         }
-        for (Ouvinte o : new ArrayList<>(OUVINTES)) o.atualizou();
+        avisarTodos();
         UI.removeCallbacks(consultar);
         if (rodando) UI.postDelayed(consultar, 2000);
+    }
+
+    private static void acumular(int mv) {
+        long t = agora();
+        t -= t % 60;
+        if (t != minuto) {
+            salvarMinuto();
+            minuto = t;
+            soma = 0;
+            quantos = 0;
+            menor = mv;
+            maior = mv;
+        }
+        soma += mv;
+        quantos++;
+        menor = Math.min(menor, mv);
+        maior = Math.max(maior, mv);
+        if (SystemClock.elapsedRealtime() - gravado >= 10000) salvarMinuto();
+    }
+
+    private static void salvarMinuto() {
+        if (quantos == 0) return;
+        final long t = minuto;
+        final int med = (int) (soma / quantos), min = menor, max = maior;
+        gravado = SystemClock.elapsedRealtime();
+        DADOS.execute(() -> banco.gravar(t, med, min, max));
+        prefs.edit().putLong("vistoEm", agora()).apply();
+    }
+
+    private static void detectar(long relogio) {
+        long parado = ultimaBoa > 0 ? relogio - ultimaBoa : 0;
+        boolean lacuna = parado > 60000; // o Detector acabou de recomecar
+        // Ficou muito tempo sem ler: o que aconteceu no meio e desconhecido
+        if (parado > 180000) {
+            encerrarQueda();
+            ultimoModo = Status.INDEFINIDO;
+            eraCheia = null;
+            baixaDesde = 0;
+        }
+        ultimaBoa = relogio;
+        if (semSinal) {
+            semSinal = false;
+            registrar(Evento.SINAL);
+        }
+        int modo = Status.modo;
+        int mudanca = Evento.transicao(emQueda, ultimoModo, modo, Status.cheia(), lacuna);
+        if (mudanca == Evento.QUEDA) {
+            emQueda = true;
+            prefs.edit().putLong("quedaDesde", agora()).apply();
+            registrar(Evento.QUEDA);
+        } else if (mudanca == Evento.VOLTOU) {
+            encerrarQueda();
+            registrar(Evento.VOLTOU);
+        }
+        ultimoModo = modo;
+
+        boolean cheia = Status.cheia();
+        if (cheia && Boolean.FALSE.equals(eraCheia) && modo == Status.CARREGANDO) {
+            registrar(Evento.CHEIA);
+        }
+        eraCheia = cheia;
+
+        int limite = prefs.getInt("limite", 20);
+        if (porcento > limite) baixaDesde = 0;
+        else if (baixaDesde == 0) baixaDesde = relogio;
+        // So conta se continuar baixa por 20 s: uma leitura isolada nao vale
+        if (baixaDesde != 0 && relogio - baixaDesde >= 20000 && !avisouBaixa) {
+            avisouBaixa = true;
+            registrar(Evento.BAIXA);
+        } else if (porcento > limite + 5) {
+            avisouBaixa = false;
+        }
+    }
+
+    private static void encerrarQueda() {
+        emQueda = false;
+        prefs.edit().putLong("quedaDesde", 0).apply();
+    }
+
+    private static void registrar(int tipo) {
+        final long t = agora();
+        final int mv = Math.round(volts * 1000);
+        DADOS.execute(() -> {
+            banco.evento(t, tipo, mv);
+            UI.post(() -> {
+                versao++;
+                avisarTodos();
+            });
+        });
+        for (Ouvinte o : new ArrayList<>(OUVINTES)) o.evento(tipo);
+    }
+
+    /** Baixa o historico guardado no ESP32 (a cada 5 min, ou quando "jaAgora"). */
+    static void sincronizar(boolean jaAgora) {
+        final String ip = prefs.getString("ip", "");
+        long relogio = SystemClock.elapsedRealtime();
+        if (sincronizando || ip.isEmpty() || (!jaAgora && relogio - ultimaSync < 300000)) return;
+        sincronizando = true;
+        ultimaSync = relogio;
+        SYNC.execute(() -> {
+            String texto;
+            int novas = 0;
+            try {
+                long desde = prefs.getLong("espAte", 0);
+                for (int volta = 0; volta < 60; volta++) {
+                    String corpo = http("http://" + ip + "/historico?desde=" + desde
+                            + "&agora=" + agora(), 8000);
+                    List<long[]> linhas = new ArrayList<>();
+                    int recebidas = 0;
+                    long maisNova = desde, teto = agora() + 3600;
+                    for (String l : corpo.split("\n")) {
+                        String[] p = l.trim().split(",");
+                        if (p.length != 4) continue;
+                        recebidas++;
+                        long[] n = {Long.parseLong(p[0]), Long.parseLong(p[1]),
+                                Long.parseLong(p[2]), Long.parseLong(p[3])};
+                        if (n[0] > teto) continue; // relogio errado
+                        linhas.add(n);
+                        maisNova = Math.max(maisNova, n[0]);
+                    }
+                    novas += banco.importar(linhas);
+                    if (maisNova == desde) break;
+                    desde = maisNova;
+                    prefs.edit().putLong("espAte", desde).apply();
+                    if (recebidas < 500) break;
+                }
+                texto = "Hist\u00f3rico do ESP32 sincronizado \u00e0s "
+                        + new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
+            } catch (Exception e) {
+                texto = String.valueOf(e.getMessage()).contains("HTTP 404")
+                        ? "O ESP32 est\u00e1 com o c\u00f3digo antigo. Grave o .ino novo para o hist\u00f3rico"
+                        + " ser guardado mesmo com o app fechado."
+                        : "N\u00e3o consegui baixar o hist\u00f3rico do ESP32 agora.";
+            }
+            final String mensagem = texto;
+            final boolean mudou = novas > 0;
+            UI.post(() -> {
+                sincronizando = false;
+                avisoSync = mensagem;
+                if (mudou) versao++;
+                avisarTodos();
+            });
+        });
     }
 
     /** Horas restantes estimadas a partir da capacidade e do consumo informados. */
@@ -169,7 +347,7 @@ final class Nucleo {
         return ah * 11.1f * (porcento / 100f) * 0.85f / Math.max(1, watts);
     }
 
-    /** Busca manual, usada em Configuracoes. */
+    /** Busca manual, usada em Ajustes. */
     static void procurar(final Retorno r) {
         REDE.execute(() -> {
             final String ip = buscarEsp();
@@ -217,15 +395,15 @@ final class Nucleo {
         }
     }
 
-    private static String http(String endereco) throws Exception {
+    private static String http(String endereco, int espera) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(endereco).openConnection();
         c.setConnectTimeout(2500);
-        c.setReadTimeout(2500);
+        c.setReadTimeout(espera);
         try {
             if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
             try (InputStream in = c.getInputStream()) {
                 ByteArrayOutputStream s = new ByteArrayOutputStream();
-                byte[] buf = new byte[512];
+                byte[] buf = new byte[2048];
                 int n;
                 while ((n = in.read(buf)) > 0) s.write(buf, 0, n);
                 return s.toString("UTF-8");
