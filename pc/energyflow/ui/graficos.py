@@ -60,9 +60,14 @@ class Grafico(QWidget):
             self.inicio = agora - self.duracao
         fim = self.inicio + self.duracao
         self._grupo = eixo.grupo(self.duracao, 360)
-        self.pontos = banco.agrupado(self.inicio - self._grupo, fim + 1, self._grupo, fuso())
+        folga = self.duracao if self.navegavel else self._grupo
+        self.pontos = banco.agrupado(self.inicio - folga, fim + 1 + folga, self._grupo, fuso())
         self.faixas = eventos.na_bateria(banco.eventos_desde(self.inicio - 7 * eixo.DIA), agora, na_bateria)
         self.update()
+
+    def visiveis(self) -> list:
+        fim = self.inicio + self.duracao
+        return [x for x in self.pontos if self.inicio - self._grupo <= x.t <= fim]
 
     def _valor(self, mv: int) -> float:
         return porcentagem(mv / 1000) if self.carga else mv / 1000
@@ -85,8 +90,9 @@ class Grafico(QWidget):
         if self.carga:
             menor, maior = 0.0, 100.0
         else:
-            menor = min(x.min for x in self.pontos) / 1000 - 0.05
-            maior = max(x.max for x in self.pontos) / 1000 + 0.05
+            visiveis = self.visiveis() or self.pontos
+            menor = min(x.min for x in visiveis) / 1000 - 0.05
+            maior = max(x.max for x in visiveis) / 1000 + 0.05
         faixa = max(0.01, maior - menor)
 
         def px(t: float) -> float:
@@ -178,6 +184,7 @@ class Grafico(QWidget):
     def _mover(self, inicio: int, duracao: int) -> None:
         self.inicio, self.duracao = eixo.limitar(inicio, duracao, self._primeiro, int(time.time()))
         self.fixo = True
+        self.update()
         self.navegou.emit()
 
     def wheelEvent(self, e) -> None:

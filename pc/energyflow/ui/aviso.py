@@ -7,7 +7,6 @@ from PySide6.QtGui import QFontMetricsF, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QWidget
 
 from .. import windows
-from ..nucleo.passeio import SISTEMA
 from . import anima, tema
 from .mascote import MascoteWidget
 
@@ -38,6 +37,7 @@ class Aviso(QWidget):
         self._alvo_y = 0
         self._passado = 0
         self._relogio = anima.relogio(self, self._tique)
+        self._animacao = None
 
     def lugar(self, posicao: int) -> None:
         """0 é o de baixo; os outros ficam empilhados em cima."""
@@ -49,10 +49,25 @@ class Aviso(QWidget):
             self.setWindowOpacity(0)
             self.show()
             self._relogio.start(anima.quadro_ms())
-            anima.animar(self, 0, 1, 380, lambda v: (self.setWindowOpacity(v), self.move(
+            self._animacao = anima.animar(self, 0, 1, 380, lambda v: (self.setWindowOpacity(v), self.move(
                 round(area.right() + 1 + (x - area.right() - 1) * v), self._alvo_y)))
         else:
-            anima.animar(self, self.y(), y, 250, lambda v: self.move(x, round(v)))
+            self._parar()
+            self._animacao = anima.animar(self, self.y(), y, 250, lambda v: self.move(x, round(v)))
+
+    def _parar(self) -> None:
+        try:
+            if self._animacao is not None:
+                self._animacao.stop()
+        except RuntimeError:  # já terminou e foi apagada
+            pass
+        self._animacao = None
+
+    def encerrar(self) -> None:
+        self.saindo = True
+        self._relogio.stop()
+        self._parar()
+        self.hide()
 
     def _tique(self) -> None:
         if not self.underMouse():  # com o mouse em cima ele espera você ler
@@ -68,7 +83,8 @@ class Aviso(QWidget):
         self.saindo = True
         self._relogio.stop()
         x = self.x()
-        anima.animar(self, 0, 1, 260, lambda v: (self.setWindowOpacity(1 - v),
+        self._parar()
+        self._animacao = anima.animar(self, 0, 1, 260, lambda v: (self.setWindowOpacity(1 - v),
                                                  self.move(x + round(60 * v), self.y())),
                      lambda: self.fechou.emit(self))
 
@@ -107,6 +123,8 @@ class Avisos:
     def __init__(self, ao_clicar) -> None:
         self.abertos: list[Aviso] = []
         self.ao_clicar = ao_clicar
+        # um aviso fecha de dentro da própria animação: só é apagado depois, por outro
+        self._guardados: list[Aviso] = []
 
     def mostrar(self, *dados) -> None:
         novo = Aviso(*dados)
@@ -121,8 +139,8 @@ class Avisos:
     def _fechou(self, aviso: Aviso) -> None:
         if aviso in self.abertos:
             self.abertos.remove(aviso)
-        aviso.hide()
-        aviso.deleteLater()
+        aviso.encerrar()
+        self._guardados = [aviso, *self._guardados][:4]
         self._arrumar()
 
     def _arrumar(self) -> None:
@@ -131,11 +149,12 @@ class Avisos:
                 aviso.lugar(i)
 
     def fechar_tudo(self) -> None:
-        for aviso in self.abertos[:]:
-            aviso.hide()
+        for aviso in self.abertos:
+            aviso.encerrar()
+        self._guardados = [*self.abertos, *self._guardados]
         self.abertos.clear()
 
 
-def jogo_em_tela_cheia() -> bool:
-    _hwnd, foco, d3d = windows.em_foco()
-    return d3d or bool(foco and foco.cobre and foco.classe not in SISTEMA)
+def tela_cheia_exclusiva() -> bool:
+    """Jogo em Direct3D exclusivo: nenhuma janela nossa aparece por cima."""
+    return windows.em_foco()[2]

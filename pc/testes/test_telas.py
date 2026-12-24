@@ -8,9 +8,11 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from energyflow.ui import mascote, tema  # noqa: E402
 from energyflow.ui.app import Programa  # noqa: E402
 
+APP = QApplication.instance() or QApplication([])  # uma só, viva até o fim dos testes
+
 
 def test_abre_todas_as_telas_e_o_mascote_solto(tmp_path):
-    app = QApplication.instance() or QApplication([])
+    app = APP
     tema.carregar_fontes()
     erros = []
     import sys
@@ -50,3 +52,21 @@ def test_abre_todas_as_telas_e_o_mascote_solto(tmp_path):
         sys.excepthook = antes
     assert not erros
     assert (tmp_path / "config.json").exists()
+
+
+def test_mudar_o_tamanho_nao_move_o_mascote(tmp_path):
+    app = APP
+    p = Programa(app, tmp_path, com_rede=False)
+    p.prefs["pet"] = True
+    p.mudou("pet")
+    p.pet.passeio.mover(300, 300)
+    janela_antes = p.janela.paginas
+    p.pet._trocar("pet_raio", 40)
+    assert (p.pet.passeio.x, p.pet.passeio.y) == (300, 300)
+    assert p.janela.paginas is janela_antes  # a tela não foi recriada
+    assert p.janela.ajustes.barra_tamanho.value() == 40
+    p.mostrar()
+    for aba in (1, 2, 1, 0):  # trocar rápido de tela não pode quebrar a transição
+        p.janela.ir(aba)
+        app.processEvents()
+    p.sair()

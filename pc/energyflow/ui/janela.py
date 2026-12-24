@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QPainter
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QFileDialog, QFrame, QGridLayout,
-                               QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
+                               QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
                                QScrollArea, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 from PySide6.QtCore import QRectF, QUrl
 
@@ -71,6 +71,13 @@ class Cartao(QFrame):
         self.corpo.setSpacing(8)
         if titulo:
             self.corpo.addWidget(rotulo(titulo, "secao"))
+
+
+class Barra(QSlider):
+    """A roda do mouse rola a tela em vez de mexer na barra."""
+
+    def wheelEvent(self, e) -> None:
+        e.ignore()
 
 
 class Chave(QAbstractButton):
@@ -265,7 +272,11 @@ class Graficos(QWidget):
         tudo.addLayout(topo)
         c = Cartao()
         self.grafico = Grafico(DIA, navegavel=True)
-        self.grafico.navegou.connect(self.atualizar)
+        self._depois = QTimer(self)
+        self._depois.setSingleShot(True)
+        self._depois.timeout.connect(lambda: self.atualizar(resumo=False))
+        # consulta de novo quando o movimento para: enquanto move, só redesenha
+        self.grafico.navegou.connect(lambda: self._depois.start(120))
         c.corpo.addWidget(self.grafico, 1)
         c.corpo.addWidget(rotulo("Roda do mouse: zoom. Arraste para andar no tempo. "
                                  "Faixa amarela: na bateria.", "fraco"))
@@ -287,18 +298,18 @@ class Graficos(QWidget):
 
     def _periodo(self, i: int) -> None:
         self.grafico.periodo_novo(self.PERIODOS[i][1])
-        self.atualizar()
+        self.atualizar(resumo=False)
 
     def _tipo(self, i: int) -> None:
         self.grafico.carga = bool(i)
         self.grafico.update()
 
-    def atualizar(self) -> None:
+    def atualizar(self, resumo: bool = True) -> None:
         e, g = self.estado, self.grafico
         g.carregar(e.banco, e.na_bateria())
         agora = int(time.time())
         de, ate = g.inicio, g.inicio + g.duracao
-        visiveis = [p for p in g.pontos if p.t >= de - 60]
+        visiveis = g.visiveis()
         intervalos = g.faixas
         if visiveis:
             media = sum(p.med for p in visiveis) / len(visiveis) / 1000
@@ -312,7 +323,8 @@ class Graficos(QWidget):
         textos.append("--" if menor is None else f"{porcentagem(menor)}%")
         for rot, texto in zip(self.numeros, textos):
             rot.setText(texto.replace(".", ","))
-        self._resumo(agora)
+        if resumo:
+            self._resumo(agora)
 
     def _resumo(self, agora: int) -> None:
         while self.dias.count():
@@ -443,7 +455,7 @@ class Ajustes(QWidget):
                                    int(prefs.get("pet_por_cima", True)),
                                    lambda i: self._por("pet_por_cima", bool(i))))
         c.corpo.addWidget(rotulo("Tamanho (ou gire a roda do mouse em cima dele)", "fraco"))
-        barra = QSlider(Qt.Orientation.Horizontal)
+        barra = self.barra_tamanho = Barra(Qt.Orientation.Horizontal)
         barra.setRange(MENOR, MAIOR)
         barra.setValue(prefs.get("pet_raio", 60))
         barra.setAccessibleName("Tamanho do mascote solto")
@@ -484,6 +496,8 @@ class Ajustes(QWidget):
             campo.editingFinished.connect(lambda k=chave, f=campo, a=menor, b=maior: self._campo(k, f, a, b))
             c.corpo.addWidget(campo)
         self._botao(c.corpo, "Procurar o ESP32 agora", "procurar")
+        self.busca = rotulo("", "fraco", True)
+        c.corpo.addWidget(self.busca)
         direita.addWidget(c)
 
         c = Cartao("Histórico")
@@ -509,6 +523,11 @@ class Ajustes(QWidget):
         c.corpo.addWidget(b)
         direita.addWidget(c)
         direita.addStretch(1)
+
+    def tamanho_mudou(self, raio: int) -> None:
+        self.barra_tamanho.blockSignals(True)
+        self.barra_tamanho.setValue(raio)
+        self.barra_tamanho.blockSignals(False)
 
     def posicao(self) -> int:
         return self.area.verticalScrollBar().value()
@@ -602,6 +621,24 @@ class Procurando(QWidget):
             self.escolha.emit(".".join(partes))
 
 
+class Veu(QWidget):
+    foto: QPixmap
+    _quanto = 1.0
+
+    def __init__(self, pai: QWidget) -> None:
+        super().__init__(pai)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def opacidade(self, v: float) -> None:
+        self._quanto = v
+        self.update()
+
+    def paintEvent(self, e) -> None:
+        p = QPainter(self)
+        p.setOpacity(self._quanto)
+        p.drawPixmap(self.rect(), self.foto, self.foto.rect())
+
+
 class Janela(QWidget):
     mudou = Signal(str)
 
@@ -614,6 +651,8 @@ class Janela(QWidget):
         self.fechar_de_vez = False
         self._versao = -1
         self._carregado = 0.0
+        self._veu = None
+        self._fundo_chave = None
         self._raiz = QHBoxLayout(self)
         self._raiz.setContentsMargins(16, 16, 16, 16)
         self._raiz.setSpacing(16)
@@ -622,6 +661,8 @@ class Janela(QWidget):
     def montar(self, estado: Estado, demo: bool) -> None:
         """Cria (ou recria, ao trocar o tema) as telas."""
         self.estado, self.demo = estado, demo
+        self._veu = None
+        self._fundo_chave = None
         rolado = self.ajustes.posicao() if self._pecas else 0
         for peca in self._pecas:
             self._raiz.removeWidget(peca)
@@ -684,18 +725,44 @@ class Janela(QWidget):
         self._carregado = 0.0
         self.atualizar()
         if mudou and self.isVisible():
-            self._surgir(self.paginas.currentWidget())
+            self._surgir()
 
-    def _surgir(self, pagina: QWidget) -> None:
-        efeito = QGraphicsOpacityEffect(pagina)
-        pagina.setGraphicsEffect(efeito)
+    def _surgir(self) -> None:
+        """A tela nova aparece sobre o fundo: um véu com o próprio fundo vai sumindo."""
+        if self._veu is not None:
+            self._veu.hide()
+            self._veu.deleteLater()
+        veu = self._veu = Veu(self.paginas)
+        veu.setGeometry(self.paginas.rect())
+        veu.foto = self.fundo().copy(self._recorte())
+        veu.show()
+        veu.raise_()
 
-        def passo(v: float) -> None:
-            efeito.setOpacity(v)
-            pagina.layout().setContentsMargins(0, round((1 - v) * 18), 0, 0)
-        passo(0.0)
-        # o efeito sai no fim: ligado, ele deixaria as animações mais pesadas
-        anima.animar(pagina, 0, 1, 220, passo, lambda: pagina.setGraphicsEffect(None))
+        def fim() -> None:
+            if self._veu is veu:
+                self._veu = None
+                veu.hide()
+                veu.deleteLater()
+        anima.animar(veu, 1, 0, 220, veu.opacidade, fim)
+
+    def _recorte(self) -> QRect:
+        escala = self.devicePixelRatioF()
+        canto = self.paginas.mapTo(self, QPoint(0, 0))
+        return QRect(round(canto.x() * escala), round(canto.y() * escala),
+                     round(self.paginas.width() * escala), round(self.paginas.height() * escala))
+
+    def fundo(self) -> QPixmap:
+        """O fundo com as luzes, desenhado uma vez e reaproveitado em todos os quadros."""
+        escala = self.devicePixelRatioF()
+        chave = (self.width(), self.height(), escala, tema.claro)
+        if self._fundo_chave != chave:
+            pix = QPixmap(round(self.width() * escala), round(self.height() * escala))
+            pix.setDevicePixelRatio(escala)
+            p = QPainter(pix)
+            tema.aurora(p, self.width(), self.height())
+            p.end()
+            self._fundo, self._fundo_chave = pix, chave
+        return self._fundo
 
     def atualizar(self) -> None:
         e = self.estado
@@ -721,7 +788,8 @@ class Janela(QWidget):
         if not self.isVisible():
             return
         agora = time.monotonic()
-        carregar = self._versao != e.versao or agora - self._carregado >= 10
+        # com muito histórico a consulta pesa: gráficos e eventos renovam menos vezes
+        carregar = self._versao != e.versao or agora - self._carregado >= (10 if pagina == 0 else 30)
         if carregar:
             self._versao, self._carregado = e.versao, agora
         if pagina == 0:
@@ -739,7 +807,7 @@ class Janela(QWidget):
         self.atualizar()
 
     def paintEvent(self, ev) -> None:
-        tema.aurora(QPainter(self), self.width(), self.height())
+        QPainter(self).drawPixmap(0, 0, self.fundo())
 
     def closeEvent(self, ev) -> None:
         if not self.fechar_de_vez and self.estado and self.estado.prefs.get("bandeja", True):

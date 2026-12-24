@@ -28,11 +28,28 @@ jobs:
       - name: Confere se abre
         shell: pwsh
         run: |
+          $dados = "$env:APPDATA\EnergyFlow"
+          New-Item -ItemType Directory -Force $dados | Out-Null
+          '{"pet": true, "pet_raio": 90, "ip": "127.0.0.9"}' | Set-Content -Encoding ascii "$dados\config.json"
           $p = Start-Process dist\EnergyFlow\EnergyFlow.exe -PassThru
           Start-Sleep -Seconds 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $tela = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $foto = New-Object System.Drawing.Bitmap $tela.Width, $tela.Height
+          [System.Drawing.Graphics]::FromImage($foto).CopyFromScreen($tela.Location, [System.Drawing.Point]::Empty, $tela.Size)
+          New-Item -ItemType Directory -Force saida | Out-Null
+          $foto.Save("$PWD\saida\tela-windows.png")
+          $log = Get-Content -Raw "$dados\energyflow.log"
+          Write-Output $log
           if ($p.HasExited) { throw "O programa fechou sozinho" }
-          if (-not (Test-Path "$env:APPDATA\EnergyFlow\historico.db")) { throw "Não criou o histórico" }
+          if ($log -notmatch "pronto" -or $log -match "Traceback") { throw "O programa abriu com erro" }
           Stop-Process -Id $p.Id
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tela-windows
+          path: pc/saida/tela-windows.png
+          if-no-files-found: ignore
       - name: Instalador
         shell: pwsh
         run: |

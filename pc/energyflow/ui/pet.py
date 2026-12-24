@@ -24,7 +24,7 @@ def telas() -> list[Area]:
 
 class Pet(QWidget):
     abrir = Signal()
-    mudou = Signal()  # alguma opção foi trocada pelo menu dele
+    mudou = Signal(str)  # opção trocada pelo menu ou pela roda do mouse
 
     def __init__(self, prefs: dict) -> None:
         super().__init__()
@@ -61,6 +61,7 @@ class Pet(QWidget):
         if flags != self._flags:
             self._flags = flags
             self.setWindowFlags(flags)
+        ja_andava = self._relogio.isActive()
         raio = max(MENOR, min(MAIOR, self.prefs.get("pet_raio", 60)))
         lado = round(raio * 2.9) + 2
         self.setFixedSize(lado, lado)
@@ -69,10 +70,11 @@ class Pet(QWidget):
         self.passeio.seguindo = self.prefs.get("pet_seguir", False)
         self.mascote.estilo = self.prefs.get("modelo", 0)
         areas = telas()
-        x, y = self.prefs.get("pet_x"), self.prefs.get("pet_y")
-        if x is None or y is None:  # primeira vez: no canto de baixo da tela principal
-            x, y = areas[0].x + areas[0].l - raio * 2, areas[0].y + areas[0].a - raio * 1.4
-        self.passeio.mover(x, y)
+        if not ja_andava:  # ligando agora: volta para onde estava
+            x, y = self.prefs.get("pet_x"), self.prefs.get("pet_y")
+            if x is None or y is None:  # primeira vez: no canto de baixo da tela principal
+                x, y = areas[0].x + areas[0].l - raio * 2, areas[0].y + areas[0].a - raio * 1.4
+            self.passeio.mover(x, y)
         self.passeio.prender(areas)
         self._posicionar()
         self._na_frente = None
@@ -209,6 +211,7 @@ class Pet(QWidget):
     def contextMenuEvent(self, e) -> None:
         self._menu = self.menu()
         self._menu.popup(e.globalPos())
+        self._menu.activateWindow()  # assim ele fecha ao clicar fora
 
     def _trocar(self, chave: str, valor) -> None:
         self.prefs[chave] = valor
@@ -218,4 +221,4 @@ class Pet(QWidget):
             self.prefs["pet_parado"] = False
         self._guardar_lugar()
         self.aplicar()
-        self.mudou.emit()
+        self.mudou.emit(chave)

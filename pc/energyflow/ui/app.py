@@ -7,6 +7,7 @@ import os
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
@@ -14,12 +15,12 @@ from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtNetwork import QAbstractSocket, QLocalServer, QLocalSocket, QNetworkInterface
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from .. import windows
+from .. import __version__, windows
 from ..nucleo import demo, eventos, rede
 from ..nucleo.banco import Banco
 from ..nucleo.estado import PADRAO, Estado
 from . import tema
-from .aviso import Avisos, jogo_em_tela_cheia
+from .aviso import Avisos, tela_cheia_exclusiva
 from .janela import Janela, humor_de
 from .mascote import FELIZ, Mascote
 from .pet import Pet
@@ -89,6 +90,7 @@ class Rede(QObject):
 
     leitura = Signal(object, str)  # resposta (ou None), IP usado
     achou = Signal(str)
+    nao_achou = Signal()
     historico = Signal(object)
 
     def __init__(self, prefs: dict) -> None:
@@ -121,11 +123,13 @@ class Rede(QObject):
             if not self.pausada:
                 espera = 10 if self.visivel else 60
                 if self._procurar_ja or (self.precisa_procurar() and agora - procurou >= espera):
-                    self._procurar_ja, procurou = False, agora
+                    pedido, self._procurar_ja, procurou = self._procurar_ja, False, agora
                     ip = rede.procurar(self.placas)
                     if ip:
                         self.achou.emit(ip)
                         self.prefs["ip"] = ip
+                    elif pedido:
+                        self.nao_achou.emit()
                 ip = self.prefs.get("ip", "")
                 if ip:
                     resposta = rede.ler(ip)
@@ -190,6 +194,9 @@ class Programa(QObject):
         self.rede.precisa_procurar = self.real.precisa_procurar
         self.rede.leitura.connect(self.chegou)
         self.rede.historico.connect(self.chegou_historico)
+        self.rede.achou.connect(lambda ip: self.janela.ajustes.busca.setText(f"Encontrado: {ip}"))
+        self.rede.nao_achou.connect(lambda: self.janela.ajustes.busca.setText(
+            "Não encontrado. Confira se o computador está no mesmo Wi-Fi."))
         self.rede.placas = placas()
         self._placas_em = time.monotonic()
         if com_rede:
@@ -265,8 +272,8 @@ class Programa(QObject):
             self.notificar(textos[tipo][1], textos[tipo][2])
 
     def notificar(self, titulo: str, texto: str) -> None:
-        """Aviso próprio; com jogo em tela cheia (ou se você preferir), o do Windows."""
-        if self.prefs["aviso_proprio"] and not jogo_em_tela_cheia():
+        """Aviso próprio, por cima de tudo; o do Windows se você preferir ou em tela cheia exclusiva."""
+        if self.prefs["aviso_proprio"] and not tela_cheia_exclusiva():
             e = self.estado
             self.avisos.mostrar(titulo, texto, self.prefs["modelo"], e.porcento, humor_de(e),
                                 self.prefs["limite"], e.fluxo())
@@ -281,6 +288,7 @@ class Programa(QObject):
         elif o_que == "testar":
             self.notificar("Teste do EnergyFlow", "Se apareceu, os alertas funcionam neste computador.")
         elif o_que == "procurar":
+            self.janela.ajustes.busca.setText("Procurando…")
             self.rede.procurar()
         elif o_que == "demo":
             self.demonstracao(self.estado is self.real)
@@ -323,9 +331,12 @@ class Programa(QObject):
         self.janela.aba = 0
         self.janela.montar(self.estado, ligar)
 
-    def opcoes_do_pet(self) -> None:
+    def opcoes_do_pet(self, chave: str = "pet") -> None:
         self.acao_pet.setChecked(self.prefs["pet"])
-        self.janela.montar(self.estado, self.estado is not self.real)
+        if chave == "pet_raio":  # só a barra muda: recriar a tela engasgaria a roda
+            self.janela.ajustes.tamanho_mudou(self.prefs["pet_raio"])
+        else:
+            self.janela.montar(self.estado, self.estado is not self.real)
         self.atualizar()
         self.salvar()
 
@@ -364,6 +375,25 @@ class Programa(QObject):
         self.app.quit()
 
 
+def registrar(pasta: Path) -> None:
+    """Erros vão para um arquivo: o programa não tem console."""
+    arquivo = pasta / "energyflow.log"
+    try:
+        if arquivo.exists() and arquivo.stat().st_size > 500_000:
+            arquivo.unlink()
+        saida = open(arquivo, "a", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+
+    def anotar(tipo, valor, rastro) -> None:
+        saida.write(time.strftime("%d/%m %H:%M:%S\n"))
+        traceback.print_exception(tipo, valor, rastro, file=saida)
+
+    sys.excepthook = anotar
+    threading.excepthook = lambda e: anotar(e.exc_type, e.exc_value, e.exc_traceback)
+    saida.write(f"{time.strftime('%d/%m %H:%M:%S')} iniciando {__version__}\n")
+
+
 def principal(argv: list[str] | None = None) -> int:
     argv = sys.argv if argv is None else argv
     app = QApplication(argv)
@@ -383,8 +413,12 @@ def principal(argv: list[str] | None = None) -> int:
 
     windows.relogio_fino()
     tema.carregar_fontes()
-    programa = Programa(app, pasta_dos_dados())
+    pasta = pasta_dos_dados()
+    registrar(pasta)
+    programa = Programa(app, pasta)
     servidor.newConnection.connect(lambda: (servidor.nextPendingConnection(), programa.mostrar()))
     if "--bandeja" not in argv or not QSystemTrayIcon.isSystemTrayAvailable():
         programa.mostrar()
+    with open(pasta / "energyflow.log", "a", encoding="utf-8") as saida:
+        saida.write("pronto\n")
     return app.exec()
