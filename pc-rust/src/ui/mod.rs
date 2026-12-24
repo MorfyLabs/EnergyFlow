@@ -451,11 +451,28 @@ impl Janela {
         } else {
             self.mascote.definir(e.porcento, e.conectado, humor_de(e), e.prefs.limite, e.fluxo());
         }
-        let mut p = Tela::nova(pix);
+        // desenha num recorte próprio: nada sai do lugar do mascote
+        let (larg, alt) = (pix.width() as usize, pix.height() as usize);
+        let x0 = ((r.x * escala).floor().max(0.0) as usize).min(larg);
+        let y0 = ((r.y * escala).floor().max(0.0) as usize).min(alt);
+        let x1 = (((r.x + r.l) * escala).ceil().max(0.0) as usize).min(larg);
+        let y1 = (((r.y + r.a) * escala).ceil().max(0.0) as usize).min(alt);
+        let (l, a) = ((x1 - x0) as u32, (y1 - y0) as u32);
+        let mut palco = Pixmap::new(l, a)?;
+        let linha = l as usize * 4;
+        for i in 0..a as usize {
+            let de = ((y0 + i) * larg + x0) * 4;
+            palco.data_mut()[i * linha..(i + 1) * linha].copy_from_slice(&pix.data()[de..de + linha]);
+        }
+        let mut p = Tela::nova(&mut palco);
         p.escalar(escala, escala);
-        p.mover(r.x, r.y);
+        p.mover(r.x - x0 as f32 / escala, r.y - y0 as f32 / escala);
         self.mascote.pintar(&mut p, r.l, r.a, relogio);
-        Some(ret((r.x * escala).floor(), (r.y * escala).floor(), (r.l * escala).ceil() + 1.0, (r.a * escala).ceil() + 1.0))
+        for i in 0..a as usize {
+            let para = ((y0 + i) * larg + x0) * 4;
+            pix.data_mut()[para..para + linha].copy_from_slice(&palco.data()[i * linha..(i + 1) * linha]);
+        }
+        Some(ret(x0 as f32, y0 as f32, l as f32, a as f32))
     }
 
     pub(crate) fn mini(&mut self, p: &mut Tela, t: &Tema, modelo: usize, x: f32, y: f32) {

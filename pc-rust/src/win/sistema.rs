@@ -14,10 +14,13 @@ use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, Gl
 use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER,
     REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};
 use windows_sys::Win32::System::Threading::GetCurrentProcessId;
-use windows_sys::Win32::UI::Controls::Dialogs::{GetSaveFileNameW, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST,
+use windows_sys::Win32::UI::Controls::{InitCommonControlsEx, ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX,
+    TTF_IDISHWND, TTF_SUBCLASS, TTM_ADDTOOLW, TTM_SETMAXTIPWIDTH, TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW};
+use windows_sys::Win32::UI::Controls::Dialogs::{GetSaveFileNameW, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST,
     OPENFILENAMEW};
 use windows_sys::Win32::UI::Shell::{SHQueryUserNotificationState, ShellExecuteW};
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowLongW,
+use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, SendMessageW, WS_EX_TOPMOST, WS_POPUP,
+    GetClassNameW, GetForegroundWindow, GetWindowLongW,
     GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetWindowPos, GWL_STYLE, HWND_BOTTOM,
     HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNORMAL, WS_CAPTION};
 
@@ -130,7 +133,7 @@ pub fn salvar_como(dono: HWND, titulo: &str, nome: &str, tipo: &str, extensao: &
     o.lpstrFilter = filtro.as_ptr();
     o.lpstrTitle = titulo.as_ptr();
     o.lpstrDefExt = extensao.as_ptr();
-    o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
+    o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if unsafe { GetSaveFileNameW(&mut o) } == 0 {
         return None;
     }
@@ -267,4 +270,27 @@ pub fn placas() -> Vec<(Ipv4Addr, Option<Ipv4Addr>)> {
         }
     }
     lista
+}
+
+/// A dica que aparece com o mouse parado em cima da janela.
+pub fn dica(janela: HWND, texto: &str) {
+    let mut texto = w(texto);
+    unsafe {
+        let classes = INITCOMMONCONTROLSEX { dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
+            dwICC: ICC_WIN95_CLASSES };
+        InitCommonControlsEx(&classes);
+        let balao = CreateWindowExW(WS_EX_TOPMOST, w("tooltips_class32").as_ptr(), null(),
+            WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, 0, 0, 0, 0, janela, null_mut(), null_mut(), null());
+        if balao.is_null() {
+            return;
+        }
+        let mut t: TTTOOLINFOW = std::mem::zeroed();
+        t.cbSize = std::mem::size_of::<TTTOOLINFOW>() as u32;
+        t.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+        t.hwnd = janela;
+        t.uId = janela as usize;
+        t.lpszText = texto.as_mut_ptr();
+        SendMessageW(balao, TTM_SETMAXTIPWIDTH, 0, 280);
+        SendMessageW(balao, TTM_ADDTOOLW, 0, &t as *const _ as isize);
+    }
 }

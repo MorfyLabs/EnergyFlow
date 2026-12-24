@@ -22,6 +22,7 @@ use windows_sys::Win32::Graphics::Gdi::{BeginPaint, EndPaint, GetDC, GetDeviceCa
     SetDIBitsToDevice, DIB_RGB_COLORS, PAINTSTRUCT, VREFRESH};
 use windows_sys::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows_sys::Win32::System::Diagnostics::Debug::MessageBeep;
+use windows_sys::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForSystem, GetDpiForWindow};
@@ -123,6 +124,9 @@ struct App {
     atualizador: Atualizador,
     relogio: Instant,
     janela: HWND,
+    /// Janela que nunca aparece: dona dos menus, para eles não trazerem a principal para a frente.
+    ajudante: HWND,
+    menu_aberto: bool,
     tela: Janela,
     fixo: Option<Pixmap>,
     quadro: Option<Pixmap>,
@@ -369,7 +373,9 @@ impl App {
         n.hBalloonIcon = self.icone_logo;
         sistema::copiar_em(&mut n.szInfoTitle, titulo);
         sistema::copiar_em(&mut n.szInfo, texto);
-        unsafe { Shell_NotifyIconW(NIM_MODIFY, &n) };
+        if unsafe { Shell_NotifyIconW(NIM_MODIFY, &n) } == 0 {
+            anotar(&self.pasta, "ERRO o Windows recusou a notificação");
+        }
     }
 
     fn escala_do_sistema() -> f64 {
@@ -476,6 +482,8 @@ impl App {
             let mut mascote = Mascote::novo(pr.modelo, false);
             mascote.solto = true;
             let Some(imagem) = Pixmap::new(1, 1) else { return };
+            sistema::dica(janela, "Arraste para onde quiser. Clique: efeito especial. Roda do mouse: tamanho. \
+                Botão direito: opções.");
             self.pet = Some(Pet { janela, camada: None, imagem, mascote, passeio: Passeio::novo(x, y, 50.0, 50.0, semente),
                 conhecidas: HashMap::new(), pego: None, arrastou: false, na_frente: None, escondido: false,
                 andou: false, antes: t, olhou: -1.0, custo: 0.0, proximo: 0.0 });
@@ -548,7 +556,7 @@ impl App {
         let areas = sistema::telas(s);
         let mut cursor = POINT { x: 0, y: 0 };
         unsafe { GetCursorPos(&mut cursor) };
-        let pode = pet.mascote.humor != Humor::Dormindo;
+        let pode = pet.mascote.humor != Humor::Dormindo && !self.menu_aberto;
         pet.andou = pet.passeio.passo(dt, &areas, pode, Some((cursor.x as f64 / s, cursor.y as f64 / s)));
         pet.mascote.andando = pet.passeio.direcao;
         let inicio = Instant::now();
@@ -593,6 +601,13 @@ impl App {
                     }
                     pet.passeio.mover(x, y);
                     pet.proximo = 0.0;
+                }
+            }
+            // perdeu o mouse no meio do arrasto (UAC, Alt+Tab): solta onde está
+            WM_CAPTURECHANGED => {
+                if pet.pego.take().is_some() {
+                    pet.passeio.soltar(&areas);
+                    self.guardar_lugar();
                 }
             }
             WM_LBUTTONUP => {
@@ -711,7 +726,6 @@ impl App {
                 sistema::abrir(VERSOES, "");
             }
         }
-        self.salvar();
         self.atualizar_bandeja();
         None
     }
@@ -806,6 +820,10 @@ impl App {
                 }
                 self.sujo = true;
                 self.cursor_para();
+            }
+            WM_CAPTURECHANGED => {
+                self.tela.soltar();
+                self.sujo = true;
             }
             WM_LBUTTONUP => {
                 unsafe { ReleaseCapture() };
@@ -920,11 +938,10 @@ impl App {
             self.sujo = false;
             self.suja_area = self.tela.vivo(quadro, escala, &info, t);
         } else {
-            // devolve o fundo onde o mascote estava (com folga para faíscas) e desenha de novo
+            // devolve o fundo onde o mascote estava e desenha de novo
             if let Some(antes) = self.suja_area {
-                let folga = antes.encolher(-40.0 * escala, -40.0 * escala);
-                copiar_area(fixo, quadro, folga);
-                mudou = folga;
+                copiar_area(fixo, quadro, antes);
+                mudou = antes;
             }
             self.suja_area = self.tela.vivo(quadro, escala, &info, t);
         }
@@ -1134,11 +1151,15 @@ fn bombear() {
 
 /// Menus e diálogos têm um laço próprio: um relógio mantém as animações andando.
 fn abrir_modal(modal: Modal) {
-    let Some(janela) = com_app(|a| a.janela) else { return };
+    let Some((janela, ajudante)) = com_app(|a| (a.janela, a.ajudante)) else { return };
     unsafe { SetTimer(janela, 1, 16, None) };
     match modal {
-        Modal::MenuBandeja => menu_da_bandeja(janela),
-        Modal::MenuMascote => menu_do_mascote(janela),
+        Modal::MenuBandeja => menu_da_bandeja(ajudante),
+        Modal::MenuMascote => {
+            com_app(|a| a.menu_aberto = true);
+            menu_do_mascote(ajudante);
+            com_app(|a| a.menu_aberto = false);
+        }
         Modal::Confirmar(pergunta, acao) => {
             let sim = unsafe {
                 MessageBoxW(janela, w(pergunta).as_ptr(), w("EnergyFlow").as_ptr(), MB_YESNO | MB_ICONQUESTION) == IDYES
@@ -1287,7 +1308,7 @@ unsafe extern "system" fn proc_janela(janela: HWND, msg: u32, wp: WPARAM, lp: LP
         WM_QUERYENDSESSION => return 1,
         WM_TIMER | WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MOUSEWHEEL | WM_KEYDOWN | WM_CHAR
         | WM_KILLFOCUS | WM_SIZE | WM_SETTINGCHANGE | WM_DISPLAYCHANGE | WM_ENDSESSION | WM_MOSTRAR
-        | WM_BANDEJA | WM_MOUSELEAVE_ => {
+        | WM_BANDEJA | WM_MOUSELEAVE_ | WM_CAPTURECHANGED => {
             enfileirar(janela, msg, wp, lp);
             if msg != WM_SIZE {
                 return 0;
@@ -1302,7 +1323,8 @@ unsafe extern "system" fn proc_janela(janela: HWND, msg: u32, wp: WPARAM, lp: LP
 unsafe extern "system" fn proc_camada(janela: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
-        WM_LBUTTONDOWN | WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_RBUTTONUP | WM_MOUSEMOVE | WM_MOUSEWHEEL => {
+        WM_LBUTTONDOWN | WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_RBUTTONUP | WM_MOUSEMOVE | WM_MOUSEWHEEL
+        | WM_CAPTURECHANGED => {
             enfileirar(janela, msg, wp, lp);
             return 0;
         }
@@ -1353,7 +1375,17 @@ pub fn principal() {
     }
     anotar(&pasta, &format!("iniciando {}", env!("CARGO_PKG_VERSION")));
     let onde = pasta.clone();
-    std::panic::set_hook(Box::new(move |info| anotar(&onde, &format!("ERRO {info}"))));
+    let ultimo = std::sync::Mutex::new(String::new());
+    std::panic::set_hook(Box::new(move |info| {
+        // um erro que se repete a cada quadro entra uma vez só
+        let texto = format!("ERRO {info}");
+        let mut u = ultimo.lock().unwrap_or_else(|e| e.into_inner());
+        if *u != texto {
+            anotar(&onde, &texto);
+            *u = texto;
+        }
+    }));
+    unsafe { CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) };
 
     let app = match montar(pasta.clone()) {
         Ok(a) => a,
@@ -1373,12 +1405,18 @@ pub fn principal() {
         }
     });
     bombear();
-    anotar(&pasta, "pronto");
 
     unsafe {
         let mut msg: MSG = std::mem::zeroed();
+        let mut pronto = false;
         'laco: loop {
-            let espera = com_app(|a| a.quadro()).unwrap_or(100);
+            let feito = com_app(|a| a.quadro());
+            // só depois do primeiro quadro desenhado sem erro
+            if !pronto && feito.is_some() {
+                pronto = true;
+                anotar(&pasta, "pronto");
+            }
+            let espera = feito.unwrap_or(100);
             bombear();
             if com_app(|a| a.sair) == Some(true) {
                 break;
@@ -1423,11 +1461,13 @@ fn montar(pasta: PathBuf) -> Result<App, String> {
     if janela.is_null() {
         return Err("a janela não foi criada".into());
     }
-    let icone_logo = camada::icone(&logo::imagem(64));
+    // o balão de notificação exige o tamanho de ícone grande do Windows
+    let icone_logo = camada::icone(&logo::imagem(unsafe { GetSystemMetrics(SM_CXICON) }.max(32) as u32));
     let pedidos = Pedidos { ip: real.prefs.ip.clone(), precisa_procurar: real.precisa_procurar(), visivel: true,
         placas: sistema::placas(), esp_ate: real.prefs.esp_ate, ..Pedidos::default() };
     let salvo = serde_json::to_string(&real.prefs).unwrap_or_default();
-    Ok(App { atualizador: Atualizador::novo(pasta.clone()), pasta, salvo, real, exemplo: None,
+    let ajudante = criar_camada(0);
+    Ok(App { ajudante, menu_aberto: false, atualizador: Atualizador::novo(pasta.clone()), pasta, salvo, real, exemplo: None,
         rede: Rede::comecar(pedidos), relogio, janela, tela: Janela::nova(), fixo: None, quadro: None, sujo: true,
         suja_area: None, proximo_mascote: 0.0, custo: 0.0, rastreando: false, pet: None, avisos: Vec::new(),
         proximo_aviso: 0.0, proximo_segundo: 0.0, placas_em: 0.0, busca: String::new(),
