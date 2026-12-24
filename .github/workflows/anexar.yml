@@ -1,0 +1,23 @@
+# Uso único: anexa à versão atual o instalador testado na principal. Sai logo depois.
+name: Anexar o programa à versão
+
+on:
+  push:
+    branches: ["claude/blissful-clarke-ie6ica"]
+    paths: [".github/workflows/anexar.yml"]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  anexar:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download 51661744242 -n EnergyFlow-Windows
+      - run: echo "c5b6f3cd596a3515b9207ee2a3bd8dff4bf3606ac9ec252aebe95fe2572dfc79  EnergyFlow-Setup.exe" | sha256sum -c
+      - run: gh release upload v10.1 EnergyFlow-Setup.exe
+      - run: gh release upload v10.1 atualizacao-pc.json
