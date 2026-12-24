@@ -31,7 +31,9 @@ pub struct Prefs {
     pub pet_parado: bool,
     pub pet_seguir: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub pet_pos: Option<(f64, f64)>,
+    pub pet_x: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pet_y: Option<i64>,
     #[serde(rename = "quedaDesde")]
     pub queda_desde: i64,
     #[serde(rename = "vistoEm")]
@@ -45,7 +47,23 @@ impl Default for Prefs {
         Prefs { ip: String::new(), mah: 2500, watts: 8, limite: 20, av_energia: true, av_cheia: true,
             av_baixa: true, av_sinal: true, tema: 1, modelo: 0, bandeja: true, alertas: true,
             aviso_proprio: true, pet: false, pet_por_cima: true, pet_raio: 60, pet_parado: false,
-            pet_seguir: false, pet_pos: None, queda_desde: 0, visto_em: 0, esp_ate: 0 }
+            pet_seguir: false, pet_x: None, pet_y: None, queda_desde: 0, visto_em: 0, esp_ate: 0 }
+    }
+}
+
+impl Prefs {
+    /// Lê o `config.json`; um campo estragado não apaga os outros.
+    pub fn de_json(texto: &str) -> Prefs {
+        let mut atual = Prefs::default();
+        let Ok(serde_json::Value::Object(dados)) = serde_json::from_str(texto) else { return atual };
+        for (chave, valor) in dados {
+            let Ok(serde_json::Value::Object(mut tudo)) = serde_json::to_value(&atual) else { break };
+            tudo.insert(chave, valor);
+            if let Ok(novo) = serde_json::from_value(serde_json::Value::Object(tudo)) {
+                atual = novo;
+            }
+        }
+        atual
     }
 }
 

@@ -389,7 +389,7 @@ impl Mascote {
 
         let (cx, cy) = (largura / 2.0, altura / 2.0);
         // solto na área de trabalho sobra margem para rabo, antena e faíscas
-        let raio = (largura.min(altura) / 2.0 / if self.solto { 1.45 } else { 1.0 } - 3.0).min(150.0 * p.base.sx.max(1.0));
+        let raio = (largura.min(altura) / 2.0 / if self.solto { 1.45 } else { 1.0 } - 3.0).min(150.0); // em pixels lógicos
         if raio <= 8.0 {
             return;
         }
@@ -698,7 +698,7 @@ impl Mascote {
         let tinta = if self.tema.claro { self.tema.branco } else { BRANCA };
         let e = self.estilo;
         let numero = if self.valido { format!("{}%", self.nivel.round_ties_even()) } else { "--".into() };
-        p.escrever_no_meio(&numero, cx, cy + s * NUMERO[e], s * LETRA[e], Peso::Forte, tinta);
+        p.escrever_no_meio(&numero, cx, cy + s * NUMERO[e], s * LETRA[e], Peso::Negrito, tinta);
         let y = cy + s * ROSTO[e];
         self.rosto(p, t, tinta, cx, y, s * CARA[e]);
         if e == GATINHO {
@@ -853,7 +853,7 @@ impl Mascote {
                         (x + lado * s * 0.25, y + s * 0.09)], true), tom);
                     p.circulo(branco(forca), x - lado * s * 0.07, y - s * 0.015, s * 0.02);
                 }
-                p.escrever_no_meio("miau!", cx + s * 0.75, cy - s * (0.95 + 0.25 * v), s * 0.26, Peso::Forte,
+                p.escrever_no_meio("miau!", cx + s * 0.75, cy - s * (0.95 + 0.25 * v), s * 0.26, Peso::Negrito,
                     tema.rosa.v(forca));
             }
             CORACAO if frente => {
@@ -881,7 +881,7 @@ impl Mascote {
             FANTASMA if frente && v > 0.55 => {
                 let f = (v - 0.55) / 0.45;
                 p.escrever_no_meio("buu!", cx - s * 0.85, cy - s * (0.85 + 0.35 * f), s * (0.24 + 0.14 * f),
-                    Peso::Forte, tema.lilas.v(sin(f * PI)));
+                    Peso::Negrito, tema.lilas.v(sin(f * PI)));
             }
             CAFE if frente => {
                 let tam = s * (0.18 + 0.28 * v);
@@ -916,7 +916,7 @@ impl Mascote {
                     let lado = if i % 2 != 0 { -1.0 } else { 1.0 };
                     let digito = if (i + (v * 12.0) as i32) % 2 == 0 { "0" } else { "1" };
                     p.escrever_no_meio(digito, cx + lado * s * (1.12 + 0.1 * (i % 3) as f32), cy + s * (0.9 - 1.9 * f),
-                        s * 0.2, Peso::Forte, tema.verde.v(forca * (1.0 - f * f)));
+                        s * 0.2, Peso::Negrito, tema.verde.v(forca * (1.0 - f * f)));
                 }
             }
             PLANETA => {
@@ -956,7 +956,7 @@ impl Mascote {
                         cx + longe * cos(a), y + longe * sin(a));
                 }
             }
-            LAMPADA => p.escrever_no_meio("!", cx + s * 0.9, cy - s * (0.8 + 0.3 * forca), s * 0.55, Peso::Forte,
+            LAMPADA => p.escrever_no_meio("!", cx + s * 0.9, cy - s * (0.8 + 0.3 * forca), s * 0.55, Peso::Negrito,
                 ouro.v(forca)),
             _ => {}
         }

@@ -184,3 +184,11 @@ fn dados_de_exemplo_e_planilha() {
     assert!(b.exportar().unwrap().lines().count() > 5000);
     assert!(!b.agrupado(1_799_000_000, 1_800_000_000, 3600, -10800).unwrap().is_empty());
 }
+
+#[test]
+fn config_da_versao_anterior_sobrevive_a_um_campo_estragado() {
+    let p = energyflow::nucleo::estado::Prefs::de_json(
+        r#"{"ip":"192.168.0.7","mah":"muito","pet":true,"pet_x":-40,"pet_y":900,"quedaDesde":5,"outra":1}"#);
+    assert_eq!((p.ip.as_str(), p.mah, p.pet, p.pet_x, p.pet_y, p.queda_desde), ("192.168.0.7", 2500, true, Some(-40), Some(900), 5));
+    assert_eq!(energyflow::nucleo::estado::Prefs::de_json("lixo").limite, 20);
+}

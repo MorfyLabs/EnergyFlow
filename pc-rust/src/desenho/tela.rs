@@ -13,6 +13,7 @@ pub enum Peso {
     Normal,
     Medio,
     Forte,
+    Negrito, // o Forte engrossado: a fonte não tem o peso 700
 }
 
 fn fonte(peso: Peso) -> &'static FontRef<'static> {
@@ -23,7 +24,7 @@ fn fonte(peso: Peso) -> &'static FontRef<'static> {
          include_bytes!("../../../app/assets/fontes/outfit_forte.ttf").as_slice()]
         .map(|b| FontRef::try_from_slice(b).expect("fonte embutida"))
     });
-    &f[peso as usize]
+    &f[(peso as usize).min(2)]
 }
 
 fn escala(f: &FontRef, px: f32) -> f32 {
@@ -279,7 +280,11 @@ impl<'a> Tela<'a> {
 
     /// Texto com a linha de base em (x, y).
     pub fn escrever(&mut self, texto: &str, x: f32, y: f32, px: f32, peso: Peso, c: Cor) {
-        self.encher(caminho_texto(texto, x, y, px, peso), c);
+        let caminho = caminho_texto(texto, x, y, px, peso);
+        if peso == Peso::Negrito {
+            self.riscar(caminho.clone(), c, px * 0.026);
+        }
+        self.encher(caminho, c);
     }
 
     pub fn escrever_no_meio(&mut self, texto: &str, x: f32, y: f32, px: f32, peso: Peso, c: Cor) {
