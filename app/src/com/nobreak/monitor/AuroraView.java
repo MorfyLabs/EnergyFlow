@@ -22,7 +22,7 @@ final class AuroraView extends View {
         super(c);
         for (int i = 0; i < 3; i++) {
             luzes[i] = new RadialGradient(0, 0, 1,
-                    new int[]{Ui.alfa(cores[i], 0x3D), Ui.alfa(cores[i], 0)},
+                    new int[]{Ui.alfa(cores[i], Ui.claro ? 0x2E : 0x3D), Ui.alfa(cores[i], 0)},
                     null, Shader.TileMode.CLAMP);
             tintas[i] = new Paint(Paint.ANTI_ALIAS_FLAG);
             tintas[i].setShader(luzes[i]);

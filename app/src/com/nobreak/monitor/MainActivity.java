@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -82,9 +83,8 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Nucleo.iniciar(this);
+        aplicarTema();
         ui = new Ui(this);
-        getWindow().setStatusBarColor(Ui.FUNDO);
-        getWindow().setNavigationBarColor(Ui.FUNDO);
 
         LinearLayout coluna = ui.coluna();
         faixaDemo = ui.solto(12, Ui.FUNDO, Ui.FORTE, "DEMONSTRAÇÃO  •  toque para sair");
@@ -118,8 +118,14 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
             });
         }
         setContentView(raiz);
+        pintarBarras();
         Atualizador.aoMudar = this::mostrarAtualizacao;
         mostrar(b == null ? 0 : b.getInt("aba"));
+        if (b != null) { // volta ao mesmo ponto depois de trocar o tema
+            final ScrollView tela = telas[aba];
+            final int rolagem = b.getInt("rolagem");
+            tela.post(() -> tela.scrollTo(0, rolagem));
+        }
         // uma vez por dia, ve sozinho se saiu versao nova
         if (b == null && System.currentTimeMillis() - Nucleo.prefs.getLong("atualizacaoVista", 0)
                 > Eixo.DIA * 1000) {
@@ -132,6 +138,26 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
         b.putInt("aba", aba);
+        b.putInt("rolagem", telas[aba].getScrollY());
+    }
+
+    private void aplicarTema() {
+        int escolha = Nucleo.prefs.getInt("tema", Ui.AUTOMATICO);
+        boolean sistemaClaro = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES;
+        Ui.tema(escolha == Ui.CLARO || escolha == Ui.AUTOMATICO && sistemaClaro);
+        setTheme(Ui.claro ? android.R.style.Theme_DeviceDefault_Light_NoActionBar
+                : android.R.style.Theme_DeviceDefault_NoActionBar);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void pintarBarras() {
+        getWindow().setStatusBarColor(Ui.FUNDO);
+        getWindow().setNavigationBarColor(Ui.FUNDO);
+        if (!Ui.claro) return;
+        int marcas = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (Build.VERSION.SDK_INT >= 26) marcas |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(marcas);
     }
 
     private LinearLayout pagina(int i) {
@@ -154,7 +180,7 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
         String[] nomes = {"Início", "Gráficos", "Eventos", "Ajustes"};
         LinearLayout barra = new LinearLayout(this);
         barra.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
-        barra.setBackground(ui.forma(0xF2141A36, 26, Ui.BORDA));
+        barra.setBackground(ui.forma(Ui.claro ? 0xFAFFFFFF : 0xF2141A36, 26, Ui.BORDA));
         for (int i = 0; i < abas.length; i++) {
             final int qual = i;
             TextView t = ui.solto(11, Ui.SUAVE, Ui.MEDIO, nomes[i]);
@@ -176,6 +202,7 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
     }
 
     private void mostrar(int qual) {
+        if (qual == 0 && aba != 0) medidor.reanimar();
         aba = qual;
         for (int i = 0; i < telas.length; i++) {
             telas[i].setVisibility(i == qual ? View.VISIBLE : View.GONE);
@@ -224,6 +251,7 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
         // o medidor ocupa o que sobrar, para a tela caber sem rolar
         boolean baixa = getResources().getConfiguration().screenHeightDp < 760; // celular pequeno
         medidor = new MedidorView(this);
+        medidor.modelo(Nucleo.prefs.getInt("modelo", 0));
         if (baixa) medidor.setMinimumHeight(ui.dp(160));
         p.addView(medidor, new LinearLayout.LayoutParams(-1, 0, 1));
 
@@ -357,7 +385,7 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
     private void controle(LinearLayout linha, String t, View.OnClickListener acao) {
         TextView b = ui.filtro(linha, t, acao);
         b.setTextColor(Ui.BRANCO);
-        b.setBackground(ui.toque(ui.forma(0x14FFFFFF, 14, 0), 14));
+        b.setBackground(ui.toque(ui.forma(Ui.alfa(Ui.TINTA, 0x14), 14, 0), 14));
         LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) b.getLayoutParams();
         p.setMargins(ui.dp(3), 0, ui.dp(3), 0);
     }
@@ -543,7 +571,7 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
         e.setTextSize(15);
         e.setTypeface(Ui.fonte(this, Ui.MEDIO));
         e.setSingleLine(true);
-        e.setBackground(ui.forma(0x12FFFFFF, 14, Ui.BORDA));
+        e.setBackground(ui.forma(Ui.alfa(Ui.TINTA, 0x12), 14, Ui.BORDA));
         e.setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11));
         pai.addView(e, new LinearLayout.LayoutParams(-1, -2));
         return e;
@@ -602,6 +630,8 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
         painelDemo.addView(nivelDemo, new LinearLayout.LayoutParams(-1, ui.dp(34)));
         ui.botao(painelDemo, "Ver na tela inicial", true, v -> mostrar(0));
         chaveDemo.setOnCheckedChangeListener((v, sim) -> demonstrar(sim));
+
+        montarAparencia(p);
 
         LinearLayout app = ui.caixa(p);
         ui.rotulo(app, "Atualização do app");
@@ -669,6 +699,66 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
         mostrarAtualizacao();
     }
 
+    private void montarAparencia(LinearLayout p) {
+        LinearLayout visual = ui.caixa(p);
+        ui.rotulo(visual, "Aparência");
+        LinearLayout temas = ui.trilho(visual);
+        String[] nomes = {"Claro", "Escuro", "Automático"};
+        int atual = Nucleo.prefs.getInt("tema", Ui.AUTOMATICO);
+        for (int i = 0; i < nomes.length; i++) {
+            final int qual = i;
+            TextView t = ui.filtro(temas, nomes[i], v -> {
+                if (Nucleo.prefs.getInt("tema", Ui.AUTOMATICO) == qual) return;
+                Nucleo.prefs.edit().putInt("tema", qual).apply();
+                recreate();
+            });
+            ui.marcar(t, atual == i);
+        }
+        ui.texto(visual, 14, Ui.BRANCO, Ui.MEDIO, "Modelo do mascote")
+                .setPadding(ui.dp(4), ui.dp(12), 0, ui.dp(4));
+        final LinearLayout[] itens = new LinearLayout[MedidorView.MODELOS.length];
+        LinearLayout fila = null;
+        for (int i = 0; i < itens.length; i++) {
+            final int qual = i;
+            if (i % 3 == 0) fila = ui.linha(visual);
+            LinearLayout item = ui.coluna();
+            item.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(8));
+            MedidorView mini = new MedidorView(this);
+            mini.modelo(i);
+            mini.setMinimumHeight(0);
+            mini.definir(72, true, MedidorView.FELIZ, 20, 0);
+            item.addView(mini, new LinearLayout.LayoutParams(-1, ui.dp(96)));
+            ui.texto(item, 12, Ui.BRANCO, Ui.MEDIO, MedidorView.MODELOS[i]).setGravity(Gravity.CENTER);
+            item.setContentDescription("Modelo " + MedidorView.MODELOS[i]);
+            item.setClickable(true);
+            item.setFocusable(true);
+            item.setOnClickListener(v -> {
+                Nucleo.prefs.edit().putInt("modelo", qual).apply();
+                medidor.modelo(qual);
+                mini.modelo(qual); // da um pulinho
+                marcarModelo(itens, qual);
+            });
+            itens[i] = item;
+            LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(0, -2, 1);
+            q.setMargins(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
+            fila.addView(item, q);
+        }
+        for (int i = itens.length; i % 3 != 0; i++) { // completa a ultima linha
+            LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(0, 1, 1);
+            q.setMargins(ui.dp(3), 0, ui.dp(3), 0);
+            fila.addView(new View(this), q);
+        }
+        marcarModelo(itens, Nucleo.prefs.getInt("modelo", 0));
+    }
+
+    private void marcarModelo(LinearLayout[] itens, int escolhido) {
+        for (int i = 0; i < itens.length; i++) {
+            boolean sim = i == escolhido;
+            itens[i].setBackground(ui.toque(ui.forma(sim ? Ui.alfa(Ui.VERDE, 0x26)
+                    : Ui.alfa(Ui.TINTA, 0x0C), 18, sim ? Ui.VERDE : 0), 18));
+        }
+    }
+
     private void demonstrar(boolean sim) {
         if (Nucleo.demo == sim) return;
         Nucleo.demonstrar(sim);
@@ -689,7 +779,7 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
         for (int i = 0; i < cenarios.length; i++) {
             boolean sim = Demo.cenario == i;
             ui.marcar(cenarios[i], sim);
-            if (!sim) cenarios[i].setBackground(ui.toque(ui.forma(0x12FFFFFF, 15, 0), 15));
+            if (!sim) cenarios[i].setBackground(ui.toque(ui.forma(Ui.alfa(Ui.TINTA, 0x12), 15, 0), 15));
         }
         nivelDemo.setEnabled(Demo.cenario != Demo.SEM_CONEXAO);
         nivelDemo.setProgress(Demo.porcento);
@@ -763,7 +853,8 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
     }
 
     private void confirmar(String pergunta, Runnable sim) {
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, Ui.claro ? android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setMessage(pergunta)
                 .setPositiveButton("Apagar", (x, w) -> sim.run())
                 .setNegativeButton("Cancelar", null)
@@ -869,7 +960,9 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
         int humor = carregando ? MedidorView.CARREGANDO
                 : p <= limite && !Status.cheia() ? MedidorView.PREOCUPADO
                 : Status.modo == Status.DESCARREGANDO ? MedidorView.ATENTO : MedidorView.FELIZ;
-        medidor.definir(p, ok, humor, limite);
+        int fluxo = Status.cheia() ? 0 : Status.modo == Status.CARREGANDO ? 1
+                : Status.modo == Status.DESCARREGANDO ? -1 : 0;
+        medidor.definir(p, ok, humor, limite, fluxo);
         volts.setText(ok ? String.format(l, "%.2f V", Nucleo.volts) : "--");
         celula.setText(ok ? String.format(l, "%.2f V", Nucleo.celula) : "--");
         int min = Math.round(Nucleo.autonomiaHoras() * 60);

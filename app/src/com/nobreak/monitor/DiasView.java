@@ -138,7 +138,7 @@ final class DiasView extends View {
         p.setTextAlign(Paint.Align.CENTER);
         if (min > max) {
             p.setTextSize(13 * d);
-            p.setColor(0xAAFFFFFF);
+            p.setColor(Ui.alfa(Ui.TINTA, 0xAA));
             c.drawText("Ainda sem dados", w / 2, h / 2, p);
             return;
         }
@@ -152,20 +152,20 @@ final class DiasView extends View {
             float x = passo * (i + 0.5f);
             p.setShader(null);
             if (dia == escolhido) {
-                p.setColor(0x33FFFFFF);
+                p.setColor(Ui.alfa(Ui.TINTA, 0x33));
                 c.drawRoundRect(new RectF(passo * i, 0, passo * (i + 1), h), 6 * d, 6 * d, p);
             }
             if (dia.temDados) {
                 float yMax = base - (base - topo) * (dia.max - min) / (max - min);
                 float yMin = base - (base - topo) * (dia.min - min) / (max - min);
                 float yMed = base - (base - topo) * (dia.med - min) / (max - min);
-                p.setColor(0xFFFFFFFF);
+                p.setColor(Ui.alfa(Ui.TINTA, 0xFF));
                 p.setShader(new LinearGradient(0, yMax, 0, Math.max(yMin, yMax + 1),
                         Ui.VERDE, Ui.LILAS, Shader.TileMode.CLAMP));
                 c.drawRoundRect(new RectF(x - barra / 2, yMax - 3 * d, x + barra / 2, yMin + 3 * d),
                         barra / 2, barra / 2, p);
                 p.setShader(null);
-                p.setColor(0xFFFFFFFF);
+                p.setColor(Ui.alfa(Ui.TINTA, 0xFF));
                 c.drawRect(x - barra / 2, yMed - d, x + barra / 2, yMed + d, p);
             }
             p.setShader(null);
@@ -175,7 +175,7 @@ final class DiasView extends View {
                 c.drawText("\u26a1" + dia.quedas, x, 12 * d, p);
             }
             if (dias.size() <= 7 || (dias.size() - 1 - i) % 5 == 0) {
-                p.setColor(0xAAFFFFFF);
+                p.setColor(Ui.alfa(Ui.TINTA, 0xAA));
                 c.drawText(nome.format(new Date(dia.inicio * 1000)), x, h - 4 * d, p);
             }
         }

@@ -414,10 +414,10 @@ final class GraficoView extends View {
             float y = base - (v - min) * escala;
             p.setShader(null);
             p.setStrokeWidth(d);
-            p.setColor(0x22FFFFFF);
+            p.setColor(Ui.alfa(Ui.TINTA, 0x22));
             c.drawLine(esquerda, y, direita, y, p);
             texto(c, percentual ? Math.round(v) + "%" : String.format(l, "%.2f", v),
-                    esquerda - 6 * d, y + 4 * d, Paint.Align.RIGHT, 0x99FFFFFF, 11);
+                    esquerda - 6 * d, y + 4 * d, Paint.Align.RIGHT, Ui.alfa(Ui.TINTA, 0x99), 11);
         }
 
         // marcas do tempo
@@ -427,14 +427,14 @@ final class GraficoView extends View {
             float x = esquerda + largura * (t - inicio) / duracao;
             p.setShader(null);
             p.setStrokeWidth(d);
-            p.setColor(0x18FFFFFF);
+            p.setColor(Ui.alfa(Ui.TINTA, 0x18));
             c.drawLine(x, topo, x, base, p);
             boolean meiaNoite = Math.floorMod(t + fuso, Eixo.DIA) == 0;
             String rotulo = intervalo >= Eixo.DIA || meiaNoite
                     ? dia.format(new Date(t * 1000)) : hora.format(new Date(t * 1000));
             float meiaLargura = 18 * d;
             texto(c, rotulo, Math.max(esquerda + meiaLargura / 2, Math.min(direita - meiaLargura, x)),
-                    h - 4 * d, Paint.Align.CENTER, 0x99FFFFFF, 11);
+                    h - 4 * d, Paint.Align.CENTER, Ui.alfa(Ui.TINTA, 0x99), 11);
         }
 
         c.save();
@@ -482,7 +482,7 @@ final class GraficoView extends View {
             aviso = "Juntando leituras...";
         }
         if (aviso != null) {
-            texto(c, aviso, (esquerda + direita) / 2, topo + 24 * d, Paint.Align.CENTER, 0xCCFFFFFF, 13);
+            texto(c, aviso, (esquerda + direita) / 2, topo + 24 * d, Paint.Align.CENTER, Ui.alfa(Ui.TINTA, 0xCC), 13);
         }
     }
 
@@ -516,7 +516,7 @@ final class GraficoView extends View {
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(1.5f * d);
-        p.setColor(0x77FFFFFF);
+        p.setColor(Ui.alfa(Ui.TINTA, 0x77));
         p.setPathEffect(new DashPathEffect(new float[]{4 * d, 5 * d}, 0));
         c.drawPath(vao, p);
         p.setPathEffect(null);
@@ -553,7 +553,7 @@ final class GraficoView extends View {
         }
         faixa.close();
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFFFFFFFF);
+        p.setColor(Ui.alfa(Ui.TINTA, 0xFF));
         p.setShader(new LinearGradient(esquerda, 0, direita, 0, 0x5535E0A1, 0x55A594FF,
                 Shader.TileMode.CLAMP));
         c.drawPath(faixa, p);
@@ -572,7 +572,7 @@ final class GraficoView extends View {
         float x = esquerda + largura * (cursor - inicio) / duracao;
         p.setShader(null);
         p.setStrokeWidth(d);
-        p.setColor(0xCCFFFFFF);
+        p.setColor(Ui.alfa(Ui.TINTA, 0xCC));
         c.drawLine(x, topo, x, base, p);
 
         Banco.Ponto perto = null;
@@ -587,7 +587,7 @@ final class GraficoView extends View {
         if (temDado) {
             float y = base - (valor(perto.med) - min) * escala;
             p.setStyle(Paint.Style.FILL);
-            p.setColor(0xFFFFFFFF);
+            p.setColor(Ui.alfa(Ui.TINTA, 0xFF));
             c.drawCircle(posX(perto, largura), y, 4 * d, p);
             l2 = String.format(l, "%.2f V  \u2022  %d%%", perto.med / 1000f,
                     Detector.porcentagem(perto.med / 1000f));
@@ -596,10 +596,10 @@ final class GraficoView extends View {
         float lx = x + 150 * d < direita ? x + 8 * d : x - 150 * d;
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xF21B2348);
+        p.setColor(Ui.claro ? 0xFAFFFFFF : 0xF21B2348);
         c.drawRoundRect(new RectF(lx, topo + 4 * d, lx + 142 * d, topo + 62 * d), 10 * d, 10 * d, p);
-        texto(c, l1, lx + 10 * d, topo + 20 * d, Paint.Align.LEFT, 0xAAFFFFFF, 11);
-        texto(c, l2, lx + 10 * d, topo + 38 * d, Paint.Align.LEFT, 0xFFFFFFFF, 13);
-        texto(c, l3, lx + 10 * d, topo + 54 * d, Paint.Align.LEFT, 0xAAFFFFFF, 11);
+        texto(c, l1, lx + 10 * d, topo + 20 * d, Paint.Align.LEFT, Ui.alfa(Ui.TINTA, 0xAA), 11);
+        texto(c, l2, lx + 10 * d, topo + 38 * d, Paint.Align.LEFT, Ui.alfa(Ui.TINTA, 0xFF), 13);
+        texto(c, l3, lx + 10 * d, topo + 54 * d, Paint.Align.LEFT, Ui.alfa(Ui.TINTA, 0xAA), 11);
     }
 }

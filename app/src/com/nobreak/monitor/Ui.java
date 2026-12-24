@@ -15,11 +15,35 @@ import android.widget.TextView;
 
 /** Cores, fontes e pecas visuais repetidas nas telas. */
 final class Ui {
-    static final int FUNDO = 0xFF0B0F22;
-    static final int BRANCO = 0xFFF4F6FF, SUAVE = 0xFF9AA3C7, FRACO = 0xFF6A7399;
-    static final int CARTAO = 0xB3171E3D, BORDA = 0x1FFFFFFF;
-    static final int VERDE = 0xFF35E0A1, AZUL = 0xFF52C7FF, AMARELO = 0xFFFFC566,
-            VERMELHO = 0xFFFF6F8B, LILAS = 0xFFA594FF, ROSA = 0xFFFF9BD2;
+    static final int CLARO = 0, ESCURO = 1, AUTOMATICO = 2;
+
+    static boolean claro;
+    /** Cores do tema atual. TINTA e o tom usado em linhas e fundos translucidos. */
+    static int FUNDO, BRANCO, SUAVE, FRACO, CARTAO, BORDA, VERDE, AZUL, AMARELO, VERMELHO,
+            LILAS, ROSA, TINTA;
+
+    static {
+        tema(false);
+    }
+
+    /** BRANCO e a cor do texto principal: escura no tema claro. */
+    static void tema(boolean c) {
+        claro = c;
+        FUNDO = c ? 0xFFF4F5FD : 0xFF0B0F22;
+        BRANCO = c ? 0xFF1C2244 : 0xFFF4F6FF;
+        SUAVE = c ? 0xFF59628B : 0xFF9AA3C7;
+        FRACO = c ? 0xFF7C84AA : 0xFF6A7399;
+        CARTAO = c ? 0xE6FFFFFF : 0xB3171E3D;
+        BORDA = c ? 0x172A3577 : 0x1FFFFFFF;
+        VERDE = c ? 0xFF10B57E : 0xFF35E0A1;
+        AZUL = c ? 0xFF1E9BEA : 0xFF52C7FF;
+        AMARELO = c ? 0xFFE9940F : 0xFFFFC566;
+        VERMELHO = c ? 0xFFE94A6F : 0xFFFF6F8B;
+        LILAS = c ? 0xFF7E68F2 : 0xFFA594FF;
+        ROSA = c ? 0xFFEA6CB2 : 0xFFFF9BD2;
+        TINTA = c ? 0xFF263066 : 0xFFFFFFFF;
+    }
+
     static final int LEVE = 0, NORMAL = 1, MEDIO = 2, FORTE = 3;
 
     private static final String[] ARQUIVOS = {"leve", "normal", "medio", "forte"};
@@ -94,8 +118,8 @@ final class Ui {
 
     /** Fundo que acende de leve quando tocado. */
     Drawable toque(Drawable fundo, float raio) {
-        return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), fundo,
-                forma(0xFFFFFFFF, raio, 0));
+        return new RippleDrawable(ColorStateList.valueOf(Ui.alfa(Ui.TINTA, 0x33)), fundo,
+                forma(Ui.alfa(Ui.TINTA, 0xFF), raio, 0));
     }
 
     LinearLayout.LayoutParams margem() {
@@ -148,7 +172,7 @@ final class Ui {
             g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{VERDE, AZUL});
             g.setCornerRadius(dp(18));
         } else {
-            g = forma(0x14FFFFFF, 18, BORDA);
+            g = forma(Ui.alfa(Ui.TINTA, 0x14), 18, BORDA);
         }
         b.setBackground(toque(g, 18));
         b.setClickable(true);
@@ -202,7 +226,7 @@ final class Ui {
 
         StateListDrawable trilho = new StateListDrawable();
         trilho.addState(new int[]{android.R.attr.state_checked}, peca(VERDE, 46, 26));
-        trilho.addState(new int[]{}, peca(0x2EFFFFFF, 46, 26));
+        trilho.addState(new int[]{}, peca(Ui.alfa(Ui.TINTA, 0x2E), 46, 26));
         GradientDrawable bola = peca(0xFFFFFFFF, 26, 26);
         bola.setStroke(dp(3), 0x00000000);
         s.setTrackDrawable(trilho);
