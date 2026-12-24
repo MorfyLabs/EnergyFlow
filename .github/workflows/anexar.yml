@@ -1,5 +1,5 @@
-# Uso único: anexa à versão atual o instalador testado na principal. Sai logo depois.
-name: Anexar o programa à versão
+# Uso único: confere no Windows a atualização publicada. Sai logo depois.
+name: Conferir a versão publicada
 
 on:
   push:
@@ -7,17 +7,12 @@ on:
     paths: [".github/workflows/anexar.yml"]
 
 permissions:
-  contents: write
-  actions: read
+  contents: read
 
 jobs:
-  anexar:
-    runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+  conferir:
+    runs-on: windows-latest
     steps:
-      - run: gh run download 51661744242 -n EnergyFlow-Windows
-      - run: echo "c5b6f3cd596a3515b9207ee2a3bd8dff4bf3606ac9ec252aebe95fe2572dfc79  EnergyFlow-Setup.exe" | sha256sum -c
-      - run: gh release upload v10.1 EnergyFlow-Setup.exe
-      - run: gh release upload v10.1 atualizacao-pc.json
+      - uses: actions/checkout@v4
+      - run: cargo run --release --example atualizar -- --exigir
+        working-directory: pc-rust
