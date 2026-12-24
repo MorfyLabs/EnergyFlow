@@ -2,7 +2,7 @@ name: EnergyFlow para Windows
 
 on:
   push:
-    paths: ["pc/**", "app/assets/fontes/**", ".github/workflows/pc.yml"]
+    paths: ["pc/**", "pc-rust/**", "app/assets/fontes/**", ".github/workflows/pc.yml"]
   workflow_dispatch:
 
 permissions:
@@ -15,87 +15,78 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
-        working-directory: pc
+        shell: pwsh
+        working-directory: pc-rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release
+      - run: cargo build --release
+      - name: Não depende do Visual C++ instalado
+        run: |
+          if (Select-String -Path target\release\EnergyFlow.exe -Pattern "VCRUNTIME140" -Quiet) { throw "precisa do VC++ Redistributable" }
+      - name: Instalador
+        run: ./ci/instalador.ps1
+      - name: Captura do instalador aberto
+        run: |
+          . ./ci/comum.ps1
+          Start-Process saida\EnergyFlow-Setup.exe
+          Start-Sleep -Seconds 12
+          Fotografar "$PWD\saida\instalador.png"
+          Get-Process EnergyFlow-Setup* -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Abre, passa pelas telas e instala
+        run: ./ci/testar.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas-windows
+          path: pc-rust/saida/*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EnergyFlow-Windows
+          path: |
+            pc-rust/saida/EnergyFlow-Setup.exe
+            pc-rust/saida/atualizacao-pc.json
+
+  # temporário: mede Python contra Rust antes de o código em Python ser apagado
+  comparar:
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requisitos.txt pytest pyinstaller
-      - run: python -m pytest -q
-      - name: Programa
-        run: >
-          pyinstaller --noconfirm --windowed --name EnergyFlow --icon energyflow.ico
-          --add-data "../app/assets/fontes;fontes" --add-data "TERCEIROS.txt;." iniciar.py
-      - name: Confere se abre
-        shell: pwsh
+      - name: Versão em Python
+        working-directory: pc
         run: |
-          $dados = "$env:APPDATA\EnergyFlow"
-          New-Item -ItemType Directory -Force $dados | Out-Null
-          '{"pet": true, "pet_raio": 90, "ip": "127.0.0.9"}' | Set-Content -Encoding ascii "$dados\config.json"
-          $p = Start-Process dist\EnergyFlow\EnergyFlow.exe -PassThru
-          Start-Sleep -Seconds 15
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $tela = [System.Windows.Forms.SystemInformation]::VirtualScreen
-          $foto = New-Object System.Drawing.Bitmap $tela.Width, $tela.Height
-          [System.Drawing.Graphics]::FromImage($foto).CopyFromScreen($tela.Location, [System.Drawing.Point]::Empty, $tela.Size)
+          pip install -r requisitos.txt pyinstaller
+          pyinstaller --noconfirm --windowed --name EnergyFlow --icon energyflow.ico --add-data "../app/assets/fontes;fontes" --add-data "TERCEIROS.txt;." iniciar.py
+          choco upgrade innosetup -y --no-progress
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
+          & $iscc /Q "/DVersao=1.0.0" instalador.iss
+          if ($LASTEXITCODE) { throw "falha no Inno Setup" }
+          New-Item -ItemType Directory -Force ..\pc-rust\comparar\Python | Out-Null
+          Copy-Item saida\EnergyFlow-Setup.exe ..\pc-rust\comparar\Python\
+      - uses: actions/download-artifact@v4
+        with:
+          name: EnergyFlow-Windows
+          path: pc-rust/comparar/Rust
+      - name: Mede e troca uma pela outra
+        working-directory: pc-rust
+        run: |
           New-Item -ItemType Directory -Force saida | Out-Null
-          $foto.Save("$PWD\saida\tela-windows.png")
-          $log = Get-Content -Raw "$dados\energyflow.log"
-          Write-Output $log
-          if ($p.HasExited) { throw "O programa fechou sozinho" }
-          if ($log -notmatch "pronto" -or $log -match "Traceback") { throw "O programa abriu com erro" }
-          Stop-Process -Id $p.Id
+          ./ci/comparar.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tela-windows
-          path: pc/saida/tela-windows.png
+          name: comparacao
+          path: pc-rust/saida/
           if-no-files-found: ignore
-      - name: Instalador
-        shell: pwsh
-        run: |
-          # o tema escuro do instalador precisa do Inno Setup 6.7 ou mais novo
-          choco upgrade innosetup -y --no-progress
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
-                  "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
-          $versao = python -c "import energyflow; print(energyflow.__version__)"
-          & $iscc /Q "/DVersao=$versao" instalador.iss
-          if ($LASTEXITCODE) { throw "falha no Inno Setup" }
-          $soma = (Get-FileHash saida\EnergyFlow-Setup.exe -Algorithm SHA256).Hash.ToLower()
-          @{ versao = $versao; sha256 = $soma; notas = ""
-             url = "https://github.com/MorfyLabs/EnergyFlow/releases/latest/download/EnergyFlow-Setup.exe"
-          } | ConvertTo-Json | Set-Content -Encoding utf8 saida\atualizacao-pc.json
-      - name: Captura do instalador aberto
-        shell: pwsh
-        run: |
-          Start-Process saida\EnergyFlow-Setup.exe
-          Start-Sleep -Seconds 12
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $foto = New-Object System.Drawing.Bitmap $area.Width, $area.Height
-          [System.Drawing.Graphics]::FromImage($foto).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
-          $foto.Save("$PWD\saida\instalador.png")
-          Get-Process EnergyFlow-Setup* -ErrorAction SilentlyContinue | Stop-Process -Force
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tela-instalador
-          path: pc/saida/instalador.png
-      - name: Confere se o instalador instala
-        shell: pwsh
-        run: |
-          $p = Start-Process saida\EnergyFlow-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -PassThru
-          # o instalador reabre o app: -Wait esperaria o app fechar, para sempre
-          if (-not $p.WaitForExit(180000)) { throw "o instalador não terminou" }
-          if ($p.ExitCode) { throw "o instalador falhou: $($p.ExitCode)" }
-          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\EnergyFlow\EnergyFlow.exe")) { throw "não instalou" }
-          Get-Process EnergyFlow -ErrorAction SilentlyContinue | Stop-Process
-      - uses: actions/upload-artifact@v4
-        with:
-          name: EnergyFlow-Windows
-          path: |
-            pc/saida/EnergyFlow-Setup.exe
-            pc/saida/atualizacao-pc.json
