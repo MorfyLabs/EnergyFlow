@@ -1,7 +1,5 @@
 <div align="center">
-  <img src="./.github/assets/energyflow-overview.webp" alt="EnergyFlow para Android: carga, tensão e autonomia do nobreak ao vivo, alertas de falta de energia e bateria baixa, 11 mascotes animados, tema claro e escuro e atualização pelo próprio app." width="100%" />
-
-  <h1>EnergyFlow</h1>
+  <img src="./.github/assets/energyflow-banner.webp" alt="EnergyFlow para Android e ESP32: carga, tensão e autonomia do nobreak ao vivo, alertas de falta de energia, gráficos e histórico de 30 dias, 11 mascotes com tema claro e escuro e atualizações direto pelo app. Funciona junto com o sensor ESP32-S3." width="100%" />
 
   <p><strong>Acompanhe o nobreak do seu roteador pelo celular.<br />ESP32-S3 medindo a bateria Li-ion 3S e um app Android fofo para ver tudo.</strong></p>
 
@@ -10,6 +8,7 @@
     <img src="https://img.shields.io/badge/Android-7%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 7 ou mais novo" />
     <img src="https://img.shields.io/badge/ESP32--S3-SuperMini-E7352C?style=for-the-badge&logo=espressif&logoColor=white" alt="ESP32-S3 SuperMini" />
     <img src="https://img.shields.io/badge/Java-sem%20bibliotecas-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java, sem bibliotecas externas" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-free%20to%20use%2C%20closed-2EE6A6?style=for-the-badge" alt="Uso grátis, código fechado" /></a>
   </p>
 
   <p>
@@ -68,5 +67,9 @@ A ligação do sensor e a gravação do firmware estão no [LEIA-ME.txt](./LEIA-
 Para publicar uma versão: aumente `versionCode` e `versionName` no `AndroidManifest.xml`, gere os dois arquivos e anexe ambos, com esses nomes, a uma release nova.
 
 <p align="center">
-  <sub>EnergyFlow · MorfyLabs</sub>
+  <sub>EnergyFlow · seu nobreak, sempre à vista.</sub>
 </p>
+
+## Licença
+
+Uso gratuito, código fechado: veja [LICENSE](LICENSE). © 2026 MorfyLabs.
