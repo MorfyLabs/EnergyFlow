@@ -2,6 +2,7 @@ package com.nobreak.monitor;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -37,7 +38,7 @@ final class GraficoView extends View {
     private final float d;
     private final boolean interativo;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path linha = new Path(), faixa = new Path();
+    private final Path linha = new Path(), faixa = new Path(), vao = new Path();
     private final Locale l = Locale.getDefault();
     private final SimpleDateFormat hora = new SimpleDateFormat("HH:mm", l);
     private final SimpleDateFormat dia = new SimpleDateFormat("dd/MM", l);
@@ -46,6 +47,7 @@ final class GraficoView extends View {
     private List<Banco.Ponto> pontos = new ArrayList<>();
     private List<Evento> eventos = new ArrayList<>();
     private long grupo = 60, carregadoDe, carregadoAte, primeiro = -1;
+    private long primeiroNoPeriodo = -1;
     private long inicio, duracao = Eixo.HORA;
     private long periodo = Eixo.HORA; // escolhido nos botoes; 0 = tudo; -1 = zoom livre
     private boolean seguindo = true, percentual;
@@ -90,6 +92,7 @@ final class GraficoView extends View {
     /** Mostra os ultimos "segundos" (0 = todo o historico). */
     void definirPeriodo(long segundos) {
         periodo = segundos;
+        primeiroNoPeriodo = -1;
         seguindo = true;
         cursor = -1;
         ajustarAoAgora();
@@ -97,10 +100,21 @@ final class GraficoView extends View {
         mudou();
     }
 
-    /** Mostra um trecho especifico, por exemplo um dia. */
-    void definirJanela(long de, long duracaoNova) {
+    /** Mostra o que ha de dados entre "de" e "ate", por exemplo num dia. */
+    void definirTrecho(long de, long ate) {
         periodo = -1;
-        aplicarJanela(de, duracaoNova);
+        Nucleo.DADOS.execute(() -> {
+            final long a = Nucleo.banco.primeiroDesde(de), b = Nucleo.banco.ultimoAntes(ate);
+            Nucleo.UI.post(() -> {
+                if (a < 0 || a >= ate) {
+                    aplicarJanela(de, ate - de);
+                } else {
+                    long dados = b + 60 - a;
+                    long janela = Math.max(Eixo.MENOR_JANELA, dados);
+                    aplicarJanela(a - (janela - dados) / 2, janela);
+                }
+            });
+        });
     }
 
     void zoom(float fator) {
@@ -121,8 +135,14 @@ final class GraficoView extends View {
 
     String descricao() {
         long fim = inicio + duracao;
-        return completo.format(new Date(inicio * 1000)) + "  at\u00e9  "
+        String t = completo.format(new Date(inicio * 1000)) + "  at\u00e9  "
                 + completo.format(new Date(fim * 1000));
+        if (seguindo && periodo > 0 && duracao < periodo) {
+            long min = duracao / 60;
+            t += "\nHist\u00f3rico ainda curto: mostrando os \u00faltimos "
+                    + (min < 60 ? min + " min" : min < 2880 ? (min / 60) + " h" : (min / 1440) + " dias");
+        }
+        return t;
     }
 
     private long primeiroConhecido() {
@@ -132,9 +152,9 @@ final class GraficoView extends View {
     private void ajustarAoAgora() {
         long agora = Nucleo.agora();
         if (periodo == 0) {
-            duracao = Math.max(Eixo.HORA, agora - primeiroConhecido() + 60);
+            duracao = Math.max(Eixo.MENOR_JANELA, agora - primeiroConhecido());
         } else if (periodo > 0) {
-            duracao = periodo;
+            duracao = Eixo.ajustar(periodo, primeiroNoPeriodo, agora);
         }
         inicio = agora - duracao;
     }
@@ -181,7 +201,9 @@ final class GraficoView extends View {
         final long g = Eixo.grupo(duracao, 300);
         final long de = inicio - duracao, ate = Math.min(inicio + 2 * duracao, Nucleo.agora() + 120);
         final long fuso = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000;
+        final long pedido = periodo, desdePeriodo = Nucleo.agora() - periodo;
         Nucleo.DADOS.execute(() -> {
+            final long noPeriodo = pedido > 0 ? Nucleo.banco.primeiroDesde(desdePeriodo) : -1;
             final List<Banco.Ponto> lidos = Nucleo.banco.agrupado(de - g, ate, g, fuso);
             final List<Evento> ev = Nucleo.banco.eventosDesde(de - 2 * Eixo.DIA);
             final long maisAntigo = Nucleo.banco.primeiro();
@@ -194,9 +216,10 @@ final class GraficoView extends View {
                 // o fim encostado no agora continua valendo enquanto o relogio anda
                 carregadoAte = ate >= Nucleo.agora() ? Long.MAX_VALUE : ate;
                 primeiro = maisAntigo;
-                if (periodo == 0 && seguindo) ajustarAoAgora();
+                if (pedido == periodo) primeiroNoPeriodo = noPeriodo;
+                if (periodo >= 0 && seguindo) ajustarAoAgora();
                 mudou();
-                if (refazer || (periodo == 0 && Eixo.grupo(duracao, 300) != grupo)) {
+                if (refazer || (periodo >= 0 && seguindo && Eixo.grupo(duracao, 300) != grupo)) {
                     refazer = false;
                     pedir();
                 }
@@ -364,15 +387,16 @@ final class GraficoView extends View {
             min = Math.min(min, valor(q.min));
             max = Math.max(max, valor(q.max));
         }
-        if (min > max) {
-            texto(c, "Sem dados neste per\u00edodo", w / 2, h / 2, Paint.Align.CENTER, 0xAAFFFFFF, 13);
-            return;
+        boolean vazio = min > max;
+        if (vazio) {
+            min = 0;
+            max = 1;
         }
         float minimaFaixa = percentual ? 10 : 0.2f;
         float meio = (min + max) / 2, metade = Math.max(max - min, minimaFaixa) * 0.58f;
         min = meio - metade;
         max = meio + metade;
-        if (percentual) {
+        if (percentual && !vazio) {
             min = Math.max(0, min);
             max = Math.min(100, max);
             if (max - min < minimaFaixa) {
@@ -384,7 +408,8 @@ final class GraficoView extends View {
 
         // linhas e valores do eixo vertical
         float passo = Eixo.passoValor(max - min, 4);
-        for (float v = (float) Math.ceil(min / passo) * passo; v <= max + passo / 1000; v += passo) {
+        for (float v = (float) Math.ceil(min / passo) * passo;
+             !vazio && v <= max + passo / 1000; v += passo) {
             float y = base - (v - min) * escala;
             p.setShader(null);
             p.setStrokeWidth(d);
@@ -430,6 +455,7 @@ final class GraficoView extends View {
         long lacuna = Eixo.lacuna(grupo);
         for (int i = 1; i <= n; i++) {
             if (i == n || pontos.get(i).t - pontos.get(i - 1).t > lacuna) {
+                if (i < n) semDados(c, pontos.get(i - 1), pontos.get(i), min, escala, base, largura);
                 trecho(c, comeco, i, min, escala, base, largura);
                 comeco = i;
             }
@@ -439,10 +465,60 @@ final class GraficoView extends View {
             desenharCursor(c, min, escala, topo, base, largura, lacuna);
         }
         c.restore();
+
+        int visiveis = 0;
+        for (Banco.Ponto q : pontos) {
+            long m = momento(q);
+            if (m >= inicio && m <= fim) visiveis++;
+        }
+        String aviso = null;
+        if (primeiro < 0) {
+            aviso = Nucleo.conectado ? "Juntando leituras..." : "Sem conex\u00e3o com o ESP32";
+        } else if (vazio) {
+            aviso = !Nucleo.conectado && seguindo ? "Sem conex\u00e3o com o ESP32"
+                    : "Sem dados neste trecho";
+        } else if (visiveis < 2 && seguindo) {
+            aviso = "Juntando leituras...";
+        }
+        if (aviso != null) {
+            texto(c, aviso, (esquerda + direita) / 2, topo + 24 * d, Paint.Align.CENTER, 0xCCFFFFFF, 13);
+        }
+    }
+
+    private long momento(Banco.Ponto q) {
+        return Eixo.momento(q.t, grupo, primeiro, Nucleo.agora());
     }
 
     private float posX(Banco.Ponto q, float largura) {
-        return esquerda + largura * Eixo.fracao(q.t, grupo / 2f, inicio, duracao);
+        return esquerda + largura * Eixo.fracao(momento(q), 0, inicio, duracao);
+    }
+
+    /** Liga dois trechos com pontilhado fraco: ali nao houve leitura. */
+    private void semDados(Canvas c, Banco.Ponto a, Banco.Ponto b, float min, float escala,
+                          float base, float largura) {
+        float x1 = posX(a, largura), y1 = base - (valor(a.med) - min) * escala;
+        float x2 = posX(b, largura), y2 = base - (valor(b.med) - min) * escala;
+        if (x2 <= esquerda || x1 >= direita || x2 <= x1) return;
+        // Corta no que aparece: um pontilhado muito comprido pesa para desenhar
+        float inclinacao = (y2 - y1) / (x2 - x1);
+        if (x1 < esquerda) {
+            y1 += inclinacao * (esquerda - x1);
+            x1 = esquerda;
+        }
+        if (x2 > direita) {
+            y2 -= inclinacao * (x2 - direita);
+            x2 = direita;
+        }
+        vao.rewind();
+        vao.moveTo(x1, y1);
+        vao.lineTo(x2, y2);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.5f * d);
+        p.setColor(0x77FFFFFF);
+        p.setPathEffect(new DashPathEffect(new float[]{4 * d, 5 * d}, 0));
+        c.drawPath(vao, p);
+        p.setPathEffect(null);
     }
 
     private void trecho(Canvas c, int de, int ate, float min, float escala, float base, float largura) {
@@ -452,8 +528,8 @@ final class GraficoView extends View {
             p.setShader(null);
             p.setStyle(Paint.Style.FILL);
             p.setColor(0xFF00E5A8);
-            c.drawCircle(posX(primeiroDoTrecho, largura),
-                    base - (valor(primeiroDoTrecho.med) - min) * escala, 3 * d, p);
+            c.drawCircle(Math.min(posX(primeiroDoTrecho, largura), direita - 4 * d),
+                    base - (valor(primeiroDoTrecho.med) - min) * escala, 4 * d, p);
             return;
         }
         linha.rewind();
@@ -499,12 +575,11 @@ final class GraficoView extends View {
 
         Banco.Ponto perto = null;
         for (Banco.Ponto q : pontos) {
-            if (perto == null || Math.abs(q.t + grupo / 2 - cursor)
-                    < Math.abs(perto.t + grupo / 2 - cursor)) {
+            if (perto == null || Math.abs(momento(q) - cursor) < Math.abs(momento(perto) - cursor)) {
                 perto = q;
             }
         }
-        boolean temDado = perto != null && Math.abs(perto.t + grupo / 2 - cursor) <= lacuna;
+        boolean temDado = perto != null && Math.abs(momento(perto) - cursor) <= lacuna;
         String l1 = completo.format(new Date((temDado ? perto.t : cursor) * 1000));
         String l2 = "sem dados", l3 = "";
         if (temDado) {

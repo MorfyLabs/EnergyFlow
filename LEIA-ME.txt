@@ -1,4 +1,4 @@
-NOBREAK 3S - ESP32-S3 SuperMini            (app 9.0)
+NOBREAK 3S - ESP32-S3 SuperMini            (app 9.1)
 
 LIGACAO
   Entrada VCC do sensor  -> P+ do BMS
@@ -35,6 +35,8 @@ AS TELAS
   Ajustes   alertas (um a um), capacidade do pack, consumo, IP, historico.
 
 HISTORICO
+  - Com pouco historico, o grafico mostra so o tempo que ja tem dados.
+    Linha pontilhada = periodo sem leitura.
   - O celular grava enquanto o app esta aberto ou com os alertas ligados.
   - O ESP32 (com este .ino) grava um registro a cada 5 minutos, mesmo com o
     celular fora, e guarda pelo menos 30 dias. O app baixa sozinho.

@@ -6,7 +6,7 @@ package com.nobreak.monitor;
  */
 final class Eixo {
     static final long HORA = 3600, DIA = 86400;
-    static final long MENOR_JANELA = 600; // 10 minutos
+    static final long MENOR_JANELA = 300; // 5 minutos
 
     private static final long[] GRUPOS = {60, 120, 300, 600, 900, 1800, HORA, 2 * HORA,
             3 * HORA, 6 * HORA, 12 * HORA, DIA, 2 * DIA, 7 * DIA};
@@ -15,6 +15,23 @@ final class Eixo {
             60 * DIA, 120 * DIA};
     private static final float[] VALORES = {0.02f, 0.05f, 0.1f, 0.2f, 0.25f, 0.5f, 1, 2, 5,
             10, 20, 25, 50};
+
+    /**
+     * Janela de um periodo pronto (1 h, 24 h...). Se o historico ainda e menor que o
+     * periodo, encolhe ate ele, para a linha nao virar um risco no canto do grafico.
+     * "primeiro" e a amostra mais antiga dentro do periodo, ou -1.
+     */
+    static long ajustar(long periodo, long primeiro, long agora) {
+        if (primeiro < 0) return periodo;
+        return Math.min(periodo, Math.max(MENOR_JANELA, agora - primeiro));
+    }
+
+    /** Instante em que um grupo e desenhado: o meio dele, sem sair de onde ha dados. */
+    static long momento(long t, long grupo, long primeiro, long agora) {
+        long meio = t + grupo / 2;
+        if (primeiro >= 0) meio = Math.max(primeiro, meio);
+        return Math.min(agora, meio);
+    }
 
     /** Tamanho do grupo para desenhar no maximo "pontos" pontos na janela. */
     static long grupo(long janela, int pontos) {

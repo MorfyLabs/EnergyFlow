@@ -114,6 +114,16 @@ final class Banco extends SQLiteOpenHelper {
         return numero("SELECT MIN(t) FROM amostras", -1);
     }
 
+    /** Primeira amostra a partir de "de", ou -1. */
+    long primeiroDesde(long de) {
+        return numero("SELECT MIN(t) FROM amostras WHERE t>=" + de, -1);
+    }
+
+    /** Ultima amostra antes de "ate", ou -1. */
+    long ultimoAntes(long ate) {
+        return numero("SELECT MAX(t) FROM amostras WHERE t<" + ate, -1);
+    }
+
     long quantidade() {
         return numero("SELECT COUNT(*) FROM amostras", 0);
     }

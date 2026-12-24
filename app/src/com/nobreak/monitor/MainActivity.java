@@ -267,7 +267,7 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
         ui.filtro(controles, "\u25b6", v -> grafico.mover(0.5f));
         ui.filtro(controles, "Agora", v -> grafico.irParaAgora());
         ui.texto(quadro, 11, Ui.SUAVE, "Pin\u00e7a: zoom \u2022 arraste: navegar \u2022 toque: ver o ponto"
-                + " \u2022 toque duplo: 24 h\nFaixa vermelha: na bateria (estimado)");
+                + " \u2022 toque duplo: 24 h\nFaixa vermelha: na bateria (estimado) \u2022 pontilhado: sem dados");
 
         LinearLayout a = ui.linha(p);
         minima = ui.cartao(a, "M\u00cdNIMA");
@@ -295,7 +295,7 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
                     + "\n" + dia.quedas + (dia.quedas == 1 ? " queda" : " quedas")
                     + ", " + duracao(dia.naBateria) + " na bateria");
             if (dia.temDados) {
-                grafico.definirJanela(dia.inicio, dia.fim - dia.inicio);
+                grafico.definirTrecho(dia.inicio, dia.fim);
             }
         });
 
@@ -518,7 +518,7 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
                         preencherAjustes();
                     });
                 })));
-        ui.texto(p, 11, Ui.SUAVE, "Nobreak 9.0");
+        ui.texto(p, 11, Ui.SUAVE, "Nobreak 9.1");
     }
 
     private void preencherAjustes() {
