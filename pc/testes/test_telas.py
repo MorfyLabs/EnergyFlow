@@ -70,3 +70,28 @@ def test_mudar_o_tamanho_nao_move_o_mascote(tmp_path):
         p.janela.ir(aba)
         app.processEvents()
     p.sair()
+
+
+def test_relatorio_em_pdf_e_especiais(tmp_path):
+    from PySide6.QtGui import QImage, QPainter
+
+    from energyflow.ui import relatorio
+
+    tema.carregar_fontes()
+    p = Programa(APP, tmp_path, com_rede=False)
+    p.demonstracao(True)
+    destino = tmp_path / "r.pdf"
+    relatorio.gerar(str(destino), p.estado)
+    assert destino.read_bytes().startswith(b"%PDF") and destino.stat().st_size > 5000
+    p.demonstracao(False)
+    p.sair()
+    imagem = QImage(260, 260, QImage.Format.Format_ARGB32)
+    for modelo in range(len(mascote.MODELOS)):
+        m = mascote.Mascote(modelo)
+        m.definir(60, True, mascote.FELIZ, 20, 0)
+        m.cutucar()
+        for passo in range(30):
+            pintor = QPainter(imagem)
+            m.pintar(pintor, 260, 260, passo * 0.1)
+            pintor.end()
+        assert m.especial is None  # o efeito termina sozinho

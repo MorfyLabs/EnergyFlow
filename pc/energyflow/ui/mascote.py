@@ -4,6 +4,7 @@ líquido, rostinho, anel de carga, o jeito de se mexer de cada um e os efeitos d
 from __future__ import annotations
 
 import math
+import random
 from bisect import bisect_left
 from math import cos, sin
 
@@ -26,6 +27,12 @@ _NUMERO = (-.08, -.08, -.06, -.04, -.12, -.02, -.18, .07, -.02, -.06, -.16)
 _ROSTO = (.34, .34, .40, .40, .22, .34, .26, .50, .40, .24, .24)
 _LETRA = (.54, .54, .46, .52, .46, .50, .50, .50, .50, .42, .44)
 _CARA = (1, 1, .9, 1, 1, 1, 1, 1, 1, .78, .85)
+ESPECIAL = 2.4  # segundos do efeito especial de cada bichinho
+# o que cada um faz (mostrado na escolha do mascote)
+ESPECIAIS = ("solta bolhas que estouram", "dá um salto mortal com confete", "solta raios elétricos",
+             "pesca peixinhos e mia", "explode em corações", "abre um arco-íris", "some e faz buu!",
+             "faz um coração de vapor", "escaneia e conta em binário", "lança um foguete",
+             "tem uma ideia brilhante")
 
 
 def _a(cor: QColor, v: float) -> QColor:
@@ -144,6 +151,23 @@ class Mascote:
         self._inclina = 0.0
         self._antes: float | None = None
         self._cache = None
+        self.especial: float | None = None  # 0 a 1 enquanto o efeito especial acontece
+        self._espera = random.uniform(5, 10)
+
+    def cutucar(self) -> None:
+        """Faz o efeito especial agora."""
+        if self.humor != DORMINDO and self.especial is None:
+            self.especial, self.pulo = 0.0, 0.6
+
+    def _avancar(self, dt: float) -> None:
+        if self.especial is not None:
+            self.especial += dt / ESPECIAL
+            if self.especial >= 1:
+                self.especial, self._espera = None, random.uniform(9, 16)
+        elif self.humor != DORMINDO:
+            self._espera -= dt
+            if self._espera <= 0:
+                self.especial = 0.0
 
     def modelo(self, qual: int) -> None:
         self.estilo = max(0, min(len(MODELOS) - 1, qual))
@@ -268,6 +292,9 @@ class Mascote:
         self.pulo *= math.exp(-dt * 3.2)
         if self.parado:
             self.agitacao = self.pulo = 0
+            self.especial = None
+        else:
+            self._avancar(dt)
 
         cx, cy = largura / 2, altura / 2
         # solto na área de trabalho sobra margem para rabo, antena e faíscas
@@ -288,6 +315,11 @@ class Mascote:
         p.save()
         if not self.parado:
             self._mexer(p, t, cx, cy, s)
+        v = self.especial
+        if v is not None:
+            if self.estilo == FANTASMA:  # some e reaparece
+                p.setOpacity(p.opacity() * (1 - .85 * math.sin(min(1, v / .6) * math.pi)))
+            self._especial(p, False, v, cx, cy, s, None)
         self._enfeite(p, False, t, cx, cy, s, None)
 
         chave = (self.estilo, s, cx, cy)
@@ -304,6 +336,8 @@ class Mascote:
         self._liquido(p, t, corpo, cx, cy, s)
         self._conteudo(p, t, cx, cy, s)
         self._enfeite(p, True, t, cx, cy, s, corpo.boundingRect())
+        if v is not None:
+            self._especial(p, True, v, cx, cy, s, corpo)
         p.restore()
         if grande:
             self._energia(p, True, t, cx, cy, s)
@@ -354,6 +388,21 @@ class Mascote:
             dx, dy = s * .04 * cos(t * .8), s * .04 * sin(t * .8)
         elif e == LAMPADA:
             giro, pe = 4.5 * sin(t * 1.5), cy - s * 1.1
+        v = self.especial
+        if v is not None:
+            forca = math.sin(v * math.pi)
+            if e == QUADRADINHO:  # salto mortal
+                q = min(1.0, max(0.0, (v - .1) / .6))
+                giro += 360 * q * q * (3 - 2 * q)
+                dy -= s * .28 * math.sin(q * math.pi)
+                pe = cy
+            elif e == CORACAO:
+                sx, sy = sx + .12 * forca * abs(sin(v * 18)), sy + .12 * forca * abs(sin(v * 18))
+            elif e == FANTASMA and v > .55:  # aparece maior: buu!
+                q = math.sin((v - .55) / .45 * math.pi)
+                sx, sy = sx + .14 * q, sy + .14 * q
+            elif e == GATINHO:
+                giro += 7 * forca * sin(v * 14)
         if humor == DORMINDO:
             sx, sy, dx, dy, giro, pe = 1, 1 + .012 * sin(t * 1.3), 0, 0, 0, cy + s
         if self.solto:  # flutua, e se inclina para onde vai
@@ -548,6 +597,152 @@ class Mascote:
             g.quadTo(x - u * 1.2, y + u * .6, x, y - u * 1.6)
             p.fillPath(g, _a(tema.AZUL, 1 - v * v))
 
+    def _especial(self, p, frente, v, cx, cy, s, corpo) -> None:
+        """O efeito que só esse bichinho tem. ``v`` vai de 0 a 1."""
+        e, forca = self.estilo, math.sin(v * math.pi)
+        cor, outra, ouro = self.cor, self.cor2, tema.AMARELO
+        if e == BOLHA and frente:
+            for i in range(14):
+                q = v * 1.7 - i * .05
+                if not 0 < q < 1:
+                    continue
+                ang = i * 2.399
+                x, y = cx + s * (.4 + .9 * q) * cos(ang), cy + s * (.3 + .5 * q) * sin(ang) - s * .6 * q
+                r = s * (.07 + .05 * (i % 3))
+                if q < .82:
+                    p.setPen(QPen(_a(cor, .95), s * .028))
+                    p.setBrush(_a(outra, .22))
+                    p.drawEllipse(QPointF(x, y), r, r)
+                    _circulo(p, _branco(.9), x - r * .35, y - r * .35, r * .18)
+                else:  # estoura
+                    a = (q - .82) / .18
+                    for k in range(6):
+                        g = k * math.pi / 3
+                        _linha(p, _a(cor, 1 - a), s * .025, x + r * (1 + a) * cos(g), y + r * (1 + a) * sin(g),
+                               x + r * (1.5 + a) * cos(g), y + r * (1.5 + a) * sin(g))
+        elif e == QUADRADINHO and frente and v > .55:
+            q = (v - .55) / .45
+            cores = (cor, outra, ouro, tema.ROSA, tema.LILAS)
+            for i in range(22):
+                ang = i * 2.399
+                longe = s * (.7 + .8 * q) * (.7 + .3 * ((i * 7) % 5) / 4)
+                p.save()
+                p.translate(cx + longe * cos(ang), cy + longe * sin(ang) * .8 + s * .5 * q * q)
+                p.rotate(i * 37 + q * 420)
+                p.fillRect(_retangulo(-s * .05, -s * .025, s * .05, s * .025), _a(cores[i % 5], 1 - q * q))
+                p.restore()
+        elif e == PILHA and frente:
+            quadro = int(v * 40)
+            for k in range(4):
+                base = k * math.pi / 2 + .6 + v * 2
+                c = QPainterPath()
+                for i in range(6):
+                    longe = s * (.92 + i * .11)
+                    g = base + .22 * sin(quadro * 7.3 + k * 3 + i * 2.1)
+                    (c.lineTo if i else c.moveTo)(cx + longe * cos(g), cy + longe * sin(g))
+                _riscar(p, _a(cor, .45 * forca), s * .1, c)
+                _riscar(p, _branco(forca if (quadro + k) % 3 else .25 * forca), s * .032, c)
+        elif e == GATINHO and frente:
+            for i in range(3):
+                g = v * 5 + i * 2.1
+                x, y = cx + s * 1.3 * cos(g), cy + s * .75 * sin(g)
+                lado = -1 if sin(g) < 0 else 1
+                _oval(p, _a(outra if i % 2 else tema.AZUL, forca),
+                      _retangulo(x - s * .14, y - s * .075, x + s * .14, y + s * .075))
+                c = QPainterPath(QPointF(x + lado * s * .11, y))
+                c.lineTo(x + lado * s * .25, y - s * .09)
+                c.lineTo(x + lado * s * .25, y + s * .09)
+                c.closeSubpath()
+                p.fillPath(c, _a(outra if i % 2 else tema.AZUL, forca))
+                _circulo(p, _branco(forca), x - lado * s * .07, y - s * .015, s * .02)
+            self._escrever(p, "miau!", cx + s * .75, cy - s * (.95 + .25 * v), s * .26, QFont.Weight.Bold,
+                           _a(tema.ROSA, forca))
+        elif e == CORACAO and frente:
+            for i in range(18):
+                ang = i * 2.399
+                q = min(1.0, v * 1.5 - (i % 3) * .12)
+                if q <= 0:
+                    continue
+                longe = s * (.55 + 1.05 * (1 - (1 - q) ** 2))
+                _coracao(p, cx + longe * cos(ang), cy + longe * sin(ang) * .85,
+                         s * (.07 + .03 * (i % 3)), _a(tema.ROSA if i % 2 else tema.VERMELHO, 1 - q * q))
+        elif e == NUVEM and not frente:
+            abre = min(1.0, v * 2.2)
+            apaga = min(1.0, (1 - v) * 4)
+            cores = (0xFF6F8B, 0xFF9466, 0xFFC566, 0x35E0A1, 0x52C7FF, 0xA594FF)
+            for i, rgb in enumerate(cores):
+                r = s * (1.45 - i * .09)
+                _arco(p, _a(QColor(0xFF000000 | rgb), apaga), s * .09,
+                      _retangulo(cx - r, cy - r * .85, cx + r, cy + r * 1.15), 180, 180 * abre)
+        elif e == FANTASMA and frente and v > .55:
+            q = (v - .55) / .45
+            self._escrever(p, "buu!", cx - s * .85, cy - s * (.85 + .35 * q), s * (.24 + .14 * q),
+                           QFont.Weight.Bold, _a(tema.LILAS, math.sin(q * math.pi)))
+        elif e == CAFE and frente:
+            c = QPainterPath(QPointF(0, .9))
+            c.cubicTo(-1.5, -.1, -.65, -1.15, 0, -.4)
+            c.cubicTo(.65, -1.15, 1.5, -.1, 0, .9)
+            tam = s * (.18 + .28 * v)
+            desenho = QTransform().translate(cx - s * .1, cy - s * (.8 + .55 * v)).scale(tam, tam).map(c)
+            _riscar(p, _a(tema.SUAVE, forca * .45), s * .13, desenho)
+            _riscar(p, _branco(forca), s * .045, desenho)
+            for i in range(10):
+                q = (v * 2 + i * .1) % 1
+                x = cx + s * (-.6 + .12 * i) + s * .3 * (i - 4.5) / 5 * q
+                _circulo(p, _a(tema.AMARELO, forca * (1 - q)), x, cy - s * (.55 + .9 * q - 1.0 * q * q),
+                         s * .035)
+        elif e == ROBO and frente:
+            limites = corpo.boundingRect()
+            h = limites.top() + limites.height() * (1 - abs((v * 3) % 2 - 1))
+            p.save()
+            p.setClipPath(corpo, Qt.ClipOperation.IntersectClip)
+            p.fillRect(_retangulo(limites.left(), h - s * .13, limites.right(), h + s * .13), _a(tema.VERDE, .25 * forca))
+            _linha(p, _a(tema.VERDE, forca), s * .035, limites.left(), h, limites.right(), h)
+            p.restore()
+            for i in range(10):
+                q = (v * 1.6 + i * .137) % 1
+                lado = -1 if i % 2 else 1
+                self._escrever(p, str((i + int(v * 12)) % 2), cx + lado * s * (1.12 + .1 * (i % 3)),
+                               cy + s * (.9 - 1.9 * q), s * .2, QFont.Weight.Bold,
+                               _a(tema.VERDE, forca * (1 - q * q)))
+        elif e == PLANETA:
+            g = v * math.pi * 4 - math.pi / 2
+            if (sin(g) >= 0) != frente:
+                return
+            x, y = cx + s * 1.3 * cos(g), cy + s * .55 * sin(g) - s * .15
+            for i in range(1, 9):  # rastro de fogo
+                a = g - i * .11
+                _circulo(p, _a(tema.AMARELO if i < 4 else tema.VERMELHO, forca * (1 - i / 9)),
+                         cx + s * 1.3 * cos(a), cy + s * .55 * sin(a) - s * .15, s * .06 * (1 - i / 12))
+            p.save()
+            p.translate(x, y)
+            p.rotate(math.degrees(math.atan2(.55 * cos(g), -1.3 * sin(g))))
+            _redondo(p, _branco(forca), _retangulo(-s * .12, -s * .065, s * .12, s * .065), s * .065)
+            _circulo(p, _a(tema.AZUL, forca), s * .03, 0, s * .032)
+            for lado in (-1, 1):
+                asa = QPainterPath(QPointF(-s * .1, lado * s * .05))
+                asa.lineTo(-s * .17, lado * s * .15)
+                asa.lineTo(-s * .02, lado * s * .06)
+                p.fillPath(asa, _a(tema.VERMELHO, forca))
+            p.restore()
+        elif e == LAMPADA:
+            if not frente:
+                alcance = s * 1.7
+                g = QRadialGradient(QPointF(cx, cy - s * .15), alcance)
+                g.setColorAt(0, _a(ouro, .75 * forca))
+                g.setColorAt(1, _a(ouro, 0))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(g)
+                p.drawEllipse(QPointF(cx, cy - s * .15), alcance, alcance)
+                for i in range(12):
+                    a = i * math.pi / 6 + v * 1.5
+                    longe = s * (1.25 + .35 * forca * (1 if i % 2 else .6))
+                    _linha(p, _a(ouro, forca), s * .05, cx + s * 1.08 * cos(a), cy - s * .15 + s * 1.08 * sin(a),
+                           cx + longe * cos(a), cy - s * .15 + longe * sin(a))
+            else:
+                self._escrever(p, "!", cx + s * .9, cy - s * (.8 + .3 * forca), s * .55, QFont.Weight.Bold,
+                               _a(ouro, forca))
+
     def _enfeite(self, p, frente, t, cx, cy, s, limites) -> None:
         """Detalhes próprios de cada modelo: atrás do corpo ou por cima."""
         e, valido, fluxo = self.estilo, self.valido, self.fluxo
@@ -715,6 +910,9 @@ class MascoteWidget(QWidget):
 
     def hideEvent(self, e) -> None:
         self._relogio.stop()
+
+    def mousePressEvent(self, e) -> None:
+        self.mascote.cutucar()
 
     def paintEvent(self, e) -> None:
         import time

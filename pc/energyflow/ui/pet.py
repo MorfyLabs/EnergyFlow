@@ -46,7 +46,7 @@ class Pet(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
-        self.setToolTip("Arraste para onde quiser. Roda do mouse: tamanho. Botão direito: opções.")
+        self.setToolTip("Arraste para onde quiser. Clique: efeito especial. Roda do mouse: tamanho. Botão direito: opções.")
 
     def aplicar(self) -> None:
         """Liga, desliga e ajusta conforme as opções."""
@@ -174,7 +174,10 @@ class Pet(QWidget):
         self._pego = None
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.passeio.soltar(telas())
-        self.mascote.pulo = 1.0  # um pulinho ao ser solto ou cutucado
+        if self._arrastou:
+            self.mascote.pulo = 1.0  # um pulinho ao ser solto
+        else:
+            self.mascote.cutucar()  # clicado: mostra o efeito especial dele
         self._posicionar()
         self._guardar_lugar()
 

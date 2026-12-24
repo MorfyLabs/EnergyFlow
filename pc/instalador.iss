@@ -8,12 +8,20 @@ DefaultDirName={localappdata}\Programs\EnergyFlow
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=saida
-OutputBaseFilename=EnergyFlow-Setup-{#Versao}
+OutputBaseFilename=EnergyFlow-Setup
 SetupIconFile=energyflow.ico
 UninstallDisplayIcon={app}\EnergyFlow.exe
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-WizardStyle=modern
+; escuro, nas cores do app (precisa do Inno Setup 6.7 ou mais novo)
+WizardStyle=modern dark includetitlebar
+WizardBackColor=#0B0F22
+WizardImageFile=wizard-large.png
+WizardImageBackColor=#0B0F22
+WizardSmallImageFile=wizard-small.png
+WizardSmallImageBackColor=#0B0F22
+DisableWelcomePage=no
+VersionInfoVersion={#Versao}
 CloseApplications=force
 
 [Languages]
@@ -33,4 +41,6 @@ Name: "{autodesktop}\EnergyFlow"; Filename: "{app}\EnergyFlow.exe"; Tasks: deskt
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "EnergyFlow"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
+; atualização feita pelo próprio app: reabre sozinho
+Filename: "{app}\EnergyFlow.exe"; Flags: nowait; Check: WizardSilent
 Filename: "{app}\EnergyFlow.exe"; Description: "{cm:LaunchProgram,EnergyFlow}"; Flags: nowait postinstall skipifsilent

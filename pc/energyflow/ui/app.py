@@ -10,16 +10,16 @@ import time
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QObject, QProcess, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtNetwork import QAbstractSocket, QLocalServer, QLocalSocket, QNetworkInterface
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QSystemTrayIcon
 
 from .. import __version__, windows
-from ..nucleo import demo, eventos, rede
+from ..nucleo import atualiza, demo, eventos, rede
 from ..nucleo.banco import Banco
 from ..nucleo.estado import PADRAO, Estado
-from . import tema
+from . import relatorio, tema
 from .aviso import Avisos, tela_cheia_exclusiva
 from .janela import Janela, humor_de
 from .mascote import FELIZ, Mascote
@@ -150,6 +150,51 @@ class Rede(QObject):
             self.historico.emit(linhas)
 
 
+class Atualizador(QObject):
+    """Procura e baixa fora da thread da tela."""
+
+    mudou = Signal(str, str)  # texto, texto do botão ("" = ocupado)
+    pronto = Signal(str)  # instalador baixado e conferido
+
+    def __init__(self, pasta: Path) -> None:
+        super().__init__()
+        self.pasta = pasta
+        self.nova: atualiza.Versao | None = None
+        self.texto, self.botao = "", "Procurar atualização"
+        self.mudou.connect(self._guardar)
+
+    def _guardar(self, texto: str, botao: str) -> None:
+        self.texto, self.botao = texto, botao
+
+    def agir(self) -> None:
+        if not self.botao:
+            return
+        alvo = self._baixar if self.nova else self._procurar
+        self.mudou.emit("Baixando…" if self.nova else "Procurando…", "")
+        threading.Thread(target=alvo, daemon=True).start()
+
+    def _procurar(self) -> None:
+        try:
+            self.nova = atualiza.procurar(__version__)
+        except (OSError, ValueError, KeyError):
+            self.mudou.emit("Não deu para procurar agora. Confira a internet.", "Procurar atualização")
+            return
+        if self.nova:
+            self.mudou.emit(f"Versão {self.nova.versao} disponível. {self.nova.notas}", "Baixar e instalar")
+        else:
+            self.mudou.emit("Você está na versão mais recente.", "Procurar atualização")
+
+    def _baixar(self) -> None:
+        try:
+            caminho = atualiza.baixar(self.nova, self.pasta,
+                                      lambda pct: self.mudou.emit(f"Baixando… {pct}%", ""))
+        except (OSError, ValueError) as erro:
+            self.mudou.emit(f"Não deu para baixar: {erro}", "Baixar e instalar")
+            return
+        self.mudou.emit("Instalando…", "")
+        self.pronto.emit(str(caminho))
+
+
 class Programa(QObject):
     def __init__(self, app: QApplication, pasta: Path, com_rede: bool = True) -> None:
         super().__init__()
@@ -189,6 +234,9 @@ class Programa(QObject):
         self.bandeja.show()
         self._icone_atual = None
 
+        self.atualizador = Atualizador(pasta)
+        self.atualizador.mudou.connect(lambda *_: self._mostrar_atualizacao())
+        self.atualizador.pronto.connect(self._instalar)
         self.janela.montar(self.estado, False)
         self.rede = Rede(self.prefs)
         self.rede.precisa_procurar = self.real.precisa_procurar
@@ -244,6 +292,31 @@ class Programa(QObject):
         except OSError:
             pass  # tenta de novo no próximo segundo
 
+    def _mostrar_atualizacao(self) -> None:
+        a = self.janela.ajustes
+        a.atualizacao.setText(self.atualizador.texto)
+        a.botao_atualizar.setText(self.atualizador.botao or "Aguarde…")
+        a.botao_atualizar.setEnabled(bool(self.atualizador.botao))
+
+    def _instalar(self, caminho: str) -> None:
+        if QProcess.startDetached(caminho, ["/SILENT"]):
+            self.sair()
+        else:
+            self.atualizador.mudou.emit("Não deu para abrir o instalador.", "Baixar e instalar")
+
+    def exportar_pdf(self) -> None:
+        nome = f"nobreak-{time.strftime('%Y-%m-%d')}.pdf"
+        caminho, _ = QFileDialog.getSaveFileName(self.janela, "Salvar relatório",
+                                                 str(Path.home() / nome), "PDF (*.pdf)")
+        if not caminho:
+            return
+        try:
+            relatorio.gerar(caminho, self.estado, icone(self.prefs["modelo"]).pixmap(64, 64))
+        except OSError as erro:
+            QMessageBox.warning(self.janela, "EnergyFlow", f"Não deu para salvar: {erro}")
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(caminho))
+
     def atualizar(self) -> None:
         e = self.estado
         self.janela.atualizar()
@@ -282,11 +355,19 @@ class Programa(QObject):
 
     # ------------------------------------------------------------ ações
 
+    def _remontar(self) -> None:
+        self.janela.montar(self.estado, self.estado is not self.real)
+        self._mostrar_atualizacao()
+
     def mudou(self, o_que: str) -> None:
         if o_que == "sair":
             self.sair()
         elif o_que == "testar":
             self.notificar("Teste do EnergyFlow", "Se apareceu, os alertas funcionam neste computador.")
+        elif o_que == "pdf":
+            self.exportar_pdf()
+        elif o_que == "atualizar":
+            self.atualizador.agir()
         elif o_que == "procurar":
             self.janela.ajustes.busca.setText("Procurando…")
             self.rede.procurar()
@@ -297,17 +378,17 @@ class Programa(QObject):
             self.rede.acordar.set()
         elif o_que == "tema":
             self.aplicar_tema()
-            self.janela.montar(self.estado, self.estado is not self.real)
+            self._remontar()
         elif o_que == "modelo":
             self.janela.setWindowIcon(icone(self.prefs["modelo"]))
             self._icone_atual = -1
             self.pet.aplicar()
-            self.janela.montar(self.estado, self.estado is not self.real)
+            self._remontar()
         elif o_que.startswith("pet"):
             self.acao_pet.setChecked(self.prefs["pet"])
             self.pet.aplicar()
             if o_que in ("pet_parado", "pet_seguir"):
-                self.janela.montar(self.estado, self.estado is not self.real)
+                self._remontar()
         elif o_que == "ip":
             self.rede.acordar.set()
         elif o_que == "historico":
@@ -330,13 +411,14 @@ class Programa(QObject):
         self.rede.pausada = ligar
         self.janela.aba = 0
         self.janela.montar(self.estado, ligar)
+        self._mostrar_atualizacao()
 
     def opcoes_do_pet(self, chave: str = "pet") -> None:
         self.acao_pet.setChecked(self.prefs["pet"])
         if chave == "pet_raio":  # só a barra muda: recriar a tela engasgaria a roda
             self.janela.ajustes.tamanho_mudou(self.prefs["pet_raio"])
         else:
-            self.janela.montar(self.estado, self.estado is not self.real)
+            self._remontar()
         self.atualizar()
         self.salvar()
 

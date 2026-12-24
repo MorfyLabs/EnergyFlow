@@ -117,3 +117,17 @@ def test_acha_e_le_um_esp32_de_mentira():
     assert rede.ler(ip) == {"tensao": 12.1}
     assert rede.historico(ip, 0, 5000) == [(1000, 12000, 11900, 12100)]
     http.shutdown()
+
+
+def test_atualizacao():
+    from energyflow.nucleo import atualiza
+    corpo = json.dumps({"versao": "1.1.0", "sha256": "a" * 64,
+                        "url": "https://github.com/MorfyLabs/EnergyFlow/releases/latest/download/x.exe"})
+    assert atualiza.interpretar(corpo, "1.0.0").versao == "1.1.0"
+    assert atualiza.interpretar(corpo, "1.1.0") is None
+    try:
+        atualiza.interpretar(corpo.replace("github.com/MorfyLabs", "exemplo.com"), "1.0.0")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("aceitou endereço de fora")

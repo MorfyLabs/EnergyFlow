@@ -18,7 +18,7 @@ from ..nucleo.eixo import DIA
 from ..nucleo.estado import Estado, duracao
 from . import anima, tema
 from .graficos import Grafico, fuso
-from .mascote import (ATENTO, DORMINDO, FELIZ, MODELOS, PREOCUPADO, MascoteWidget)
+from .mascote import (ATENTO, DORMINDO, ESPECIAIS, FELIZ, MODELOS, PREOCUPADO, MascoteWidget)
 from .mascote import CARREGANDO as HUMOR_CARREGANDO
 from .pet import MAIOR, MENOR
 
@@ -430,7 +430,7 @@ class Ajustes(QWidget):
             b.setCheckable(True)
             b.setChecked(i == prefs.get("modelo", 0))
             b.setFixedSize(88, 96)
-            b.setToolTip(nome)
+            b.setToolTip(f"{nome}: {ESPECIAIS[i]}")
             b.setAccessibleName(nome)
             dentro_b = QVBoxLayout(b)
             dentro_b.setContentsMargins(2, 2, 2, 4)
@@ -445,6 +445,8 @@ class Ajustes(QWidget):
             grupo.addButton(b)
             grade.addWidget(b, i // 4, i % 4)
         c.corpo.addLayout(grade)
+        c.corpo.addWidget(rotulo(f"Especial: {ESPECIAIS[prefs.get('modelo', 0)]}. Clique nele para ver.",
+                                 "fraco", True))
         esquerda.addWidget(c)
 
         c = Cartao("Mascote na área de trabalho")
@@ -502,7 +504,7 @@ class Ajustes(QWidget):
 
         c = Cartao("Histórico")
         linha = QHBoxLayout()
-        for texto, acao in (("Exportar CSV", self._exportar), ("Apagar eventos", self._apagar_eventos),
+        for texto, acao in (("Relatório PDF", lambda: self.mudou.emit("pdf")), ("Planilha CSV", self._exportar), ("Apagar eventos", self._apagar_eventos),
                             ("Apagar histórico", self._apagar_historico)):
             b = QPushButton(texto)
             b.clicked.connect(acao)
@@ -517,6 +519,11 @@ class Ajustes(QWidget):
 
         c = Cartao("Sobre")
         c.corpo.addWidget(rotulo(f"EnergyFlow para Windows {__version__} · © 2026 MorfyLabs", "suave"))
+        self.atualizacao = rotulo("", "fraco", True)
+        c.corpo.addWidget(self.atualizacao)
+        self.botao_atualizar = QPushButton("Procurar atualização")
+        self.botao_atualizar.clicked.connect(lambda: self.mudou.emit("atualizar"))
+        c.corpo.addWidget(self.botao_atualizar)
         b = QPushButton("Ver versões no GitHub")
         b.clicked.connect(lambda: QDesktopServices.openUrl(
             QUrl("https://github.com/MorfyLabs/EnergyFlow/releases")))

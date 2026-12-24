@@ -53,12 +53,27 @@ jobs:
       - name: Instalador
         shell: pwsh
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          # o tema escuro do instalador precisa do Inno Setup 6.7 ou mais novo
+          choco upgrade innosetup -y --no-progress
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+                  "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
           $versao = python -c "import energyflow; print(energyflow.__version__)"
-          & $iscc "/DVersao=$versao" instalador.iss
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $iscc /Q "/DVersao=$versao" instalador.iss
+          if ($LASTEXITCODE) { throw "falha no Inno Setup" }
+          $soma = (Get-FileHash saida\EnergyFlow-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          @{ versao = $versao; sha256 = $soma; notas = ""
+             url = "https://github.com/MorfyLabs/EnergyFlow/releases/latest/download/EnergyFlow-Setup.exe"
+          } | ConvertTo-Json | Set-Content -Encoding utf8 saida\atualizacao-pc.json
+      - name: Confere se o instalador instala
+        shell: pwsh
+        run: |
+          $p = Start-Process saida\EnergyFlow-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -PassThru -Wait
+          if ($p.ExitCode) { throw "o instalador falhou: $($p.ExitCode)" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\EnergyFlow\EnergyFlow.exe")) { throw "não instalou" }
+          Get-Process EnergyFlow -ErrorAction SilentlyContinue | Stop-Process
       - uses: actions/upload-artifact@v4
         with:
           name: EnergyFlow-Windows
-          path: pc/saida/*.exe
+          path: |
+            pc/saida/EnergyFlow-Setup.exe
+            pc/saida/atualizacao-pc.json
