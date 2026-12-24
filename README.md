@@ -92,11 +92,11 @@ A ligação do sensor e a gravação do firmware estão no [LEIA-ME.txt](./LEIA-
 |---|---|
 | `nobreak_esp32/` | firmware (Arduino IDE), com atualização pelo Wi-Fi e histórico gravado no ESP32 |
 | `app/` | app Android em Java |
-| `pc/` | programa para Windows em Python (PySide6); o instalador é gerado pelo GitHub Actions |
+| `pc-rust/` | programa para Windows em Rust; o instalador é gerado pelo GitHub Actions |
 
 `app/build.sh "o que mudou"` compila, assina e gera `app/saida/Nobreak.apk` e `app/saida/atualizacao.json`. A chave de assinatura fica **fora** do repositório (veja as variáveis no topo do script).
 
-Para publicar uma versão: aumente `versionCode` e `versionName` no `AndroidManifest.xml` (e `__version__` em `pc/energyflow/__init__.py`), gere os arquivos e anexe a uma release nova `Nobreak.apk`, `atualizacao.json`, `EnergyFlow-Setup.exe` e `atualizacao-pc.json`. Os links e os apps usam sempre a última release, então ela precisa ter os quatro.
+Para publicar uma versão: aumente `versionCode` e `versionName` no `AndroidManifest.xml` (e `version` em `pc-rust/Cargo.toml`), gere os arquivos e anexe a uma release nova `Nobreak.apk`, `atualizacao.json`, `EnergyFlow-Setup.exe` e `atualizacao-pc.json`. Os links e os apps usam sempre a última release, então ela precisa ter os quatro.
 
 <p align="center">
   <sub>EnergyFlow · seu nobreak, sempre à vista.</sub>

@@ -1,6 +1,0 @@
-EnergyFlow para Windows usa:
-
-- Qt e PySide6 (LGPL-3.0): https://www.qt.io/licensing e https://code.qt.io/cgit/pyside/pyside-setup.git/
-  As bibliotecas ficam em arquivos separados na pasta do programa e podem ser substituídas.
-- Python (licença PSF): https://docs.python.org/3/license.html
-- Fonte Outfit (SIL Open Font License 1.1)

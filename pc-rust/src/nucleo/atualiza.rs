@@ -37,7 +37,7 @@ pub fn interpretar(corpo: &str, atual: &str) -> Result<Option<Versao>, String> {
     Ok((n > a).then_some(nova))
 }
 
-fn agente() -> Result<ureq::Agent, String> {
+pub fn agente() -> Result<ureq::Agent, String> {
     let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
     Ok(ureq::AgentBuilder::new().tls_connector(Arc::new(tls))
         .timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(30)).build())

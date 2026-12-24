@@ -2,7 +2,7 @@ name: EnergyFlow para Windows
 
 on:
   push:
-    paths: ["pc/**", "pc-rust/**", "app/assets/fontes/**", ".github/workflows/pc.yml"]
+    paths: ["pc-rust/**", "app/assets/fontes/**", ".github/workflows/pc.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +27,8 @@ jobs:
       - name: Não depende do Visual C++ instalado
         run: |
           if (Select-String -Path target\release\EnergyFlow.exe -Pattern "VCRUNTIME140" -Quiet) { throw "precisa do VC++ Redistributable" }
+      - name: Atualização pela internet (HTTPS do Windows)
+        run: cargo run --release --example atualizar
       - name: Instalador
         run: ./ci/instalador.ps1
       - name: Captura do instalador aberto
@@ -51,42 +53,3 @@ jobs:
             pc-rust/saida/EnergyFlow-Setup.exe
             pc-rust/saida/atualizacao-pc.json
 
-  # temporário: mede Python contra Rust antes de o código em Python ser apagado
-  comparar:
-    needs: windows
-    runs-on: windows-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Versão em Python
-        working-directory: pc
-        run: |
-          pip install -r requisitos.txt pyinstaller
-          pyinstaller --noconfirm --windowed --name EnergyFlow --icon energyflow.ico --add-data "../app/assets/fontes;fontes" --add-data "TERCEIROS.txt;." iniciar.py
-          choco upgrade innosetup -y --no-progress
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
-          & $iscc /Q "/DVersao=1.0.0" instalador.iss
-          if ($LASTEXITCODE) { throw "falha no Inno Setup" }
-          New-Item -ItemType Directory -Force ..\pc-rust\comparar\Python | Out-Null
-          Copy-Item saida\EnergyFlow-Setup.exe ..\pc-rust\comparar\Python\
-      - uses: actions/download-artifact@v4
-        with:
-          name: EnergyFlow-Windows
-          path: pc-rust/comparar/Rust
-      - name: Mede e troca uma pela outra
-        working-directory: pc-rust
-        run: |
-          New-Item -ItemType Directory -Force saida | Out-Null
-          ./ci/comparar.ps1
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: comparacao
-          path: pc-rust/saida/
-          if-no-files-found: ignore
