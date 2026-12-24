@@ -1,0 +1,55 @@
+name: EnergyFlow para Windows
+
+on:
+  push:
+    paths: ["pc-rust/**", "app/assets/fontes/**", ".github/workflows/pc.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: pc-rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release
+      - run: cargo build --release
+      - name: Não depende do Visual C++ instalado
+        run: |
+          if (Select-String -Path target\release\EnergyFlow.exe -Pattern "VCRUNTIME140" -Quiet) { throw "precisa do VC++ Redistributable" }
+      - name: Atualização pela internet (HTTPS do Windows)
+        run: cargo run --release --example atualizar
+      - name: Instalador
+        run: ./ci/instalador.ps1
+      - name: Captura do instalador aberto
+        run: |
+          . ./ci/comum.ps1
+          Start-Process saida\EnergyFlow-Setup.exe
+          Start-Sleep -Seconds 12
+          Fotografar "$PWD\saida\instalador.png"
+          Get-Process EnergyFlow-Setup* -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Abre, passa pelas telas e instala
+        run: ./ci/testar.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas-windows
+          path: pc-rust/saida/*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EnergyFlow-Windows
+          path: |
+            pc-rust/saida/EnergyFlow-Setup.exe
+            pc-rust/saida/atualizacao-pc.json
+
