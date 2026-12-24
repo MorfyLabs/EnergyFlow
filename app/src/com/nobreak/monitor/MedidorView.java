@@ -46,11 +46,27 @@ final class MedidorView extends View {
     private long antes;
     private int estilo;
     private float cx, cy, s, t; // centro, tamanho e relogio em segundos
+    private final long inicio = SystemClock.uptimeMillis();
+    private boolean parado; // miniatura: desenha uma vez e nao se mexe
+
+    // guardados entre os quadros para nao recriar nada 60 vezes por segundo
+    private int formaEstilo = -1, corHalo, corLiquido, corLiquido2;
+    private float formaX, formaY, formaS;
+    private Shader luz, tintaLiquido;
+    private final Matrix ajuste = new Matrix();
+    private int numeroDe = -1;
+    private String numeroTexto = "";
 
     MedidorView(Context c) {
         super(c);
         d = getResources().getDisplayMetrics().density;
         setMinimumHeight(Math.round(210 * d));
+    }
+
+    /** Para as miniaturas da escolha do modelo. */
+    void parado() {
+        parado = true;
+        invalidate();
     }
 
     void modelo(int qual) {
@@ -185,13 +201,10 @@ final class MedidorView extends View {
             case GATINHO:
                 forma.addCircle(0, .08f, .92f, Path.Direction.CW);
                 for (int lado = -1; lado <= 1; lado += 2) {
-                    // de vez em quando uma orelha da uma tremidinha
-                    float fase = (t + (lado > 0 ? 1.7f : 0)) % 3.6f;
-                    float tremor = fase < .5f ? .09f * seno(fase * 38) * (1 - fase * 2) : 0;
                     parte.reset();
                     parte.moveTo(lado * .88f, -.20f);
-                    parte.lineTo(lado * (.83f + tremor), -.90f);
-                    parte.quadTo(lado * (.80f + tremor), -1.10f, lado * (.62f + tremor), -1.0f);
+                    parte.lineTo(lado * .83f, -.90f);
+                    parte.quadTo(lado * .80f, -1.10f, lado * .62f, -1.0f);
                     parte.lineTo(lado * .18f, -.70f);
                     parte.close();
                     forma.op(parte, Path.Op.UNION);
@@ -212,8 +225,7 @@ final class MedidorView extends View {
                         {.38f, -.08f, .54f}};
                 for (int i = 0; i < bolas.length; i++) {
                     parte.reset();
-                    parte.addCircle(bolas[i][0], bolas[i][1],
-                            bolas[i][2] * (1 + .03f * seno(t * 1.6f + i * 1.9f)), Path.Direction.CW);
+                    parte.addCircle(bolas[i][0], bolas[i][1], bolas[i][2], Path.Direction.CW);
                     forma.op(parte, Path.Op.UNION);
                 }
                 break;
@@ -270,7 +282,8 @@ final class MedidorView extends View {
     /** Anel em volta do corpo, comecando no alto ao centro e no sentido do relogio. */
     private void desenharAnel(float folga) {
         medida.setPath(forma, true);
-        int n = pontos.length, inicio = 0;
+        // o fantasma e refeito a cada quadro: menos pontos
+        int n = estilo == FANTASMA ? 96 : 160, inicio = 0;
         float melhor = Float.MAX_VALUE;
         for (int i = 0; i < n; i++) {
             medida.getPosTan(medida.getLength() * i / n, pontos[i], null);
@@ -303,11 +316,13 @@ final class MedidorView extends View {
         long agora = SystemClock.uptimeMillis();
         float dt = antes == 0 ? .016f : Math.min(.1f, (agora - antes) / 1000f);
         antes = agora;
-        t = agora / 1000f;
+        // conta desde que a tela abriu: com um numero grande a animacao engasga
+        t = parado ? 1 : (agora - inicio) % 3_600_000L / 1000f;
         nivel += (alvo - nivel) * (1 - (float) Math.exp(-dt * 2.6f));
-        if (Math.abs(alvo - nivel) < 0.3f) nivel = alvo;
+        if (parado || Math.abs(alvo - nivel) < 0.3f) nivel = alvo;
         agitacao *= (float) Math.exp(-dt * 1.4f);
         pulo *= (float) Math.exp(-dt * 3.2f);
+        if (parado) agitacao = pulo = 0;
 
         cx = getWidth() / 2f;
         cy = getHeight() / 2f;
@@ -315,21 +330,29 @@ final class MedidorView extends View {
         if (raio <= 0) return;
         float esp = Math.min(9 * d, raio * .065f);
         s = (raio - esp * 1.9f) * ESCALA[estilo];
-        boolean grande = raio > 70 * d;
+        boolean grande = !parado && raio > 70 * d;
 
-        halo(c);
+        if (!parado) halo(c);
         if (grande && valido) energia(c, false);
 
         c.save();
-        mexer(c);
+        if (!parado) mexer(c);
         enfeite(c, false);
 
-        desenharForma();
-        m.setScale(s, s);
-        m.postTranslate(cx, cy);
-        forma.transform(m, corpo);
-        desenharAnel(esp * 1.55f);
-        corpo.computeBounds(limites, true);
+        if (estilo != formaEstilo || s != formaS || cx != formaX || cy != formaY
+                || estilo == FANTASMA && !parado) {
+            formaEstilo = estilo;
+            formaS = s;
+            formaX = cx;
+            formaY = cy;
+            desenharForma();
+            ajuste.setScale(s, s);
+            ajuste.postTranslate(cx, cy);
+            forma.transform(ajuste, corpo);
+            desenharAnel(esp * 1.55f);
+            corpo.computeBounds(limites, true);
+            tintaLiquido = null;
+        }
 
         desenharArco(c, esp);
         preencher(Ui.claro ? 0xFFFFFFFF : estilo == PLANETA ? 0xFF151B38 : 0xCC151B38);
@@ -340,10 +363,8 @@ final class MedidorView extends View {
         c.restore();
 
         if (grande) energia(c, true);
-        if (isShown()) {
-            // as miniaturas dos Ajustes gastam menos
-            postInvalidateDelayed(grande ? 16 : 40);
-        }
+        // acompanha a tela do celular; some junto quando a aba nao esta visivel
+        if (!parado && isShown()) postInvalidateOnAnimation();
     }
 
     /** O jeito de se mexer de cada modelo. */
@@ -373,9 +394,10 @@ final class MedidorView extends View {
                 if (fluxo > 0) dx = s * .012f * seno(t * 34) * (seno(t * 2.2f) > .3f ? 1 : 0);
                 giro = 2.2f * seno(t * 1.3f);
                 break;
-            case GATINHO: // respira
+            case GATINHO: // respira e inclina a cabeca
                 sy = 1 + .02f * seno(t * 2);
                 sx = 1 - .01f * seno(t * 2);
+                giro = 4 * seno(t * .7f) * Math.abs(seno(t * .35f));
                 break;
             case CORACAO: { // tum-tum
                 float ritmo = humor == PREOCUPADO ? .75f : fluxo > 0 ? .95f : 1.4f;
@@ -387,6 +409,8 @@ final class MedidorView extends View {
                 break;
             }
             case NUVEM: // flutua de um lado para o outro
+                sx = 1 + .02f * seno(t * 1.6f);
+                sy = 1 - .015f * seno(t * 1.6f);
                 dx = s * .06f * seno(t * .9f);
                 dy = s * .04f * seno(t * 1.8f);
                 break;
@@ -432,10 +456,17 @@ final class MedidorView extends View {
         float forca = fluxo > 0 ? .26f + .10f * seno(t * 4)
                 : humor == PREOCUPADO ? .20f + .16f * Math.max(0, seno(t * 5)) : .13f + .03f * seno(t * 1.5f);
         float alcance = s * 1.45f;
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFFFFFFFF);
-        p.setShader(new RadialGradient(cx, cy, alcance, new int[]{a(cor, forca), a(cor, forca * .5f),
-                a(cor, 0)}, new float[]{0, .65f, 1}, Shader.TileMode.CLAMP));
+        if (luz == null || corHalo != cor) {
+            corHalo = cor;
+            luz = new RadialGradient(0, 0, 1, new int[]{a(cor, 1), a(cor, .5f), a(cor, 0)},
+                    new float[]{0, .65f, 1}, Shader.TileMode.CLAMP);
+        }
+        ajuste.setScale(alcance, alcance);
+        ajuste.postTranslate(cx, cy);
+        luz.setLocalMatrix(ajuste);
+        preencher(0xFFFFFFFF);
+        p.setShader(luz);
+        p.setAlpha(Math.round(255 * forca));
         c.drawCircle(cx, cy, alcance, p);
         p.setShader(null);
     }
@@ -526,9 +557,15 @@ final class MedidorView extends View {
             onda.lineTo(esq + larg, base + s);
             onda.close();
             int alfa = Ui.claro ? (camada == 0 ? 0x33 : 0x80) : (camada == 0 ? 0x55 : 0xE0);
+            if (tintaLiquido == null || corLiquido != cor || corLiquido2 != cor2) {
+                corLiquido = cor;
+                corLiquido2 = cor2;
+                tintaLiquido = new LinearGradient(limites.left, limites.top, limites.right, base,
+                        cor, cor2, Shader.TileMode.CLAMP);
+            }
             preencher(0xFFFFFFFF);
-            p.setShader(new LinearGradient(limites.left, y, limites.right, base,
-                    Ui.alfa(cor, alfa), Ui.alfa(cor2, alfa), Shader.TileMode.CLAMP));
+            p.setShader(tintaLiquido);
+            p.setAlpha(alfa);
             c.drawPath(onda, p);
         }
         if (fluxo > 0) {
@@ -568,7 +605,12 @@ final class MedidorView extends View {
 
     private void conteudo(Canvas c) {
         tinta = Ui.claro ? Ui.BRANCO : 0xFFFFFFFF;
-        String numero = valido ? Math.round(nivel) + "%" : "--";
+        int inteiro = valido ? Math.round(nivel) : -2;
+        if (inteiro != numeroDe) {
+            numeroDe = inteiro;
+            numeroTexto = valido ? inteiro + "%" : "--";
+        }
+        String numero = numeroTexto;
         escrever(c, numero, cx, cy + s * NUMERO[estilo], s * LETRA[estilo], Ui.FORTE, tinta);
         float y = cy + s * ROSTO[estilo];
         rosto(c, cx, y, s * CARA[estilo]);

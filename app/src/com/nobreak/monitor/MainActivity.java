@@ -10,6 +10,8 @@ import android.content.res.Configuration;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.net.Uri;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.view.Gravity;
@@ -37,6 +39,7 @@ import java.util.Locale;
 
 public class MainActivity extends Activity implements Nucleo.Ouvinte {
     private static final int PEDIDO_AVISOS = 1, PEDIDO_EXPORTAR = 2;
+    private static final int PEDIDO_TESTE = 3;
     private static final long[] PERIODOS = {Eixo.HORA, 6 * Eixo.HORA, Eixo.DIA, 7 * Eixo.DIA,
             30 * Eixo.DIA, 0};
     private static final String[] NOMES_PERIODOS = {"1 h", "6 h", "24 h", "7 dias", "30 dias", "Tudo"};
@@ -657,8 +660,10 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
         avisoOpcional(alertas, "Bateria carregada", "av_cheia");
         avisoOpcional(alertas, "Bateria baixa", "av_baixa");
         avisoOpcional(alertas, "Perda de sinal", "av_sinal");
+        ui.botao(alertas, "Testar notificação", false, v -> testarAviso());
         ui.texto(alertas, 12, Ui.FRACO, Ui.NORMAL,
-                "Deixe desligada a economia de bateria do celular para este app.");
+                "Os alertas só chegam com \"Alertas em segundo plano\" ligado. Deixe desligada"
+                        + " a economia de bateria do celular para este app.");
 
         LinearLayout nobreak = ui.caixa(p);
         ui.rotulo(nobreak, "Nobreak");
@@ -725,6 +730,7 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
             item.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(8));
             MedidorView mini = new MedidorView(this);
             mini.modelo(i);
+            mini.parado();
             mini.setMinimumHeight(0);
             mini.definir(72, true, MedidorView.FELIZ, 20, 0);
             item.addView(mini, new LinearLayout.LayoutParams(-1, ui.dp(96)));
@@ -735,7 +741,6 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
             item.setOnClickListener(v -> {
                 Nucleo.prefs.edit().putInt("modelo", qual).apply();
                 medidor.modelo(qual);
-                mini.modelo(qual); // da um pulinho
                 marcarModelo(itens, qual);
             });
             itens[i] = item;
@@ -882,6 +887,28 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
         Toast.makeText(this, t, Toast.LENGTH_SHORT).show();
     }
 
+    /** Manda um alerta de exemplo para conferir se o celular deixa aparecer. */
+    private void testarAviso() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+                && !Nucleo.prefs.getBoolean("pediuTeste", false)) {
+            Nucleo.prefs.edit().putBoolean("pediuTeste", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, PEDIDO_TESTE);
+            return;
+        }
+        if (MonitorService.testar(this)) {
+            aviso("Enviada. Veja a barra de notificações.");
+        } else {
+            aviso("O Android está bloqueando. Ligue as notificações deste app.");
+            Intent i = Build.VERSION.SDK_INT >= 26
+                    ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                    : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        }
+    }
+
     private void vigiar(boolean sim) {
         Intent i = new Intent(this, MonitorService.class);
         if (!sim) {
@@ -898,6 +925,11 @@ public class MainActivity extends Activity implements Nucleo.Ouvinte {
 
     @Override
     public void onRequestPermissionsResult(int codigo, String[] p, int[] r) {
+        if (codigo == PEDIDO_TESTE && r.length > 0) testarAviso();
+        if (codigo == PEDIDO_AVISOS && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED
+                && Nucleo.prefs.getBoolean("vigiar", false)) {
+            vigiar(true); // mostra o aviso fixo que antes estava bloqueado
+        }
         if (codigo == PEDIDO_AVISOS && r.length > 0 && r[0] != PackageManager.PERMISSION_GRANTED) {
             chave.setChecked(false); // o listener salva e para o servico
             aviso("Sem permiss\u00e3o de notifica\u00e7\u00e3o os alertas n\u00e3o funcionam.");
