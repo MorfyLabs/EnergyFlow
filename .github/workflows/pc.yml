@@ -8,9 +8,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pc-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: pc
@@ -67,7 +72,9 @@ jobs:
       - name: Confere se o instalador instala
         shell: pwsh
         run: |
-          $p = Start-Process saida\EnergyFlow-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -PassThru -Wait
+          $p = Start-Process saida\EnergyFlow-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -PassThru
+          # o instalador reabre o app: -Wait esperaria o app fechar, para sempre
+          if (-not $p.WaitForExit(180000)) { throw "o instalador não terminou" }
           if ($p.ExitCode) { throw "o instalador falhou: $($p.ExitCode)" }
           if (-not (Test-Path "$env:LOCALAPPDATA\Programs\EnergyFlow\EnergyFlow.exe")) { throw "não instalou" }
           Get-Process EnergyFlow -ErrorAction SilentlyContinue | Stop-Process
