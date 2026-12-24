@@ -1,0 +1,29 @@
+NOBREAK 3S - ESP32-S3 SuperMini
+
+LIGACAO
+  Entrada VCC do sensor  -> P+ do BMS
+  Entrada GND do sensor  -> P- do BMS
+  S do sensor            -> GPIO1
+  - do sensor            -> GND do ESP
+  + do sensor (lado S)   -> nao liga
+  ESP alimentado por regulador step-down em 5 V (nunca 12 V direto).
+  Antes de ligar no GPIO1, meca entre S e -: tem que dar menos de 3 V.
+
+GRAVAR (Arduino IDE)
+  1. Instale o pacote de placas "esp32" da Espressif.
+  2. Placa "ESP32S3 Dev Module", "USB CDC On Boot: Enabled".
+  3. Abra nobreak_esp32/nobreak_esp32.ino e grave.
+     Essa gravacao e pelo cabo. As proximas podem ser pelo Wi-Fi: em
+     Tools > Port escolha "nobreak" (porta de rede). Senha: OTA_SENHA.
+
+PRIMEIRO USO
+  1. Confira WIFI_NOME e WIFI_SENHA no topo do .ino (rede 2,4 GHz do roteador).
+  2. Instale o Nobreak.apk no celular (permitir fontes desconhecidas).
+  3. Abra o app com o celular no Wi-Fi do roteador: ele acha o ESP sozinho.
+  4. A tela mostra a tensao exatamente como o sensor envia.
+  5. Em "Configuracoes", informe a capacidade do pack (mAh) e o consumo do
+     roteador (W) para estimar a autonomia.
+  6. Ligue "Alertas em segundo plano" e permita as notificacoes. Com os alertas
+     ligados, desative a economia de bateria do celular para o app.
+
+Bateria considerada: Li-ion, com BMS 3S.
