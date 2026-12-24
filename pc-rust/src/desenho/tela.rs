@@ -46,6 +46,36 @@ pub fn largura_texto(texto: &str, px: f32, peso: Peso) -> f32 {
     l * escala(f, px)
 }
 
+/// Quebra o texto em linhas que caibam na largura.
+pub fn quebrar(texto: &str, px: f32, peso: Peso, largura: f32) -> Vec<String> {
+    let mut linhas = Vec::new();
+    for paragrafo in texto.split('\n') {
+        let mut linha = String::new();
+        for palavra in paragrafo.split_whitespace() {
+            let tentativa = if linha.is_empty() { palavra.to_string() } else { format!("{linha} {palavra}") };
+            if !linha.is_empty() && largura_texto(&tentativa, px, peso) > largura {
+                linhas.push(std::mem::replace(&mut linha, palavra.to_string()));
+            } else {
+                linha = tentativa;
+            }
+        }
+        linhas.push(linha);
+    }
+    linhas
+}
+
+/// Corta com reticências o que não couber.
+pub fn cortar(texto: &str, px: f32, peso: Peso, largura: f32) -> String {
+    if largura_texto(texto, px, peso) <= largura {
+        return texto.to_string();
+    }
+    let mut s: String = texto.to_string();
+    while !s.is_empty() && largura_texto(&format!("{s}…"), px, peso) > largura {
+        s.pop();
+    }
+    s + "…"
+}
+
 /// O texto como um caminho, com a linha de base em (x, y).
 fn caminho_texto(texto: &str, x: f32, y: f32, px: f32, peso: Peso) -> Option<Path> {
     let f = fonte(peso);
@@ -230,6 +260,23 @@ impl<'a> Tela<'a> {
 
     fn paradas(&self, paradas: &[(f32, Cor)]) -> Vec<GradientStop> {
         paradas.iter().map(|&(p, c)| GradientStop::new(p, self.cor(c))).collect()
+    }
+
+    /// Risco pintado com um degradê.
+    pub fn riscar_degrade(&mut self, caminho: Option<Path>, de: (f32, f32), ate: (f32, f32), paradas: &[(f32, Cor)],
+        largura: f32) {
+        let s = LinearGradient::new(Point::from_xy(de.0, de.1), Point::from_xy(ate.0, ate.1),
+            self.paradas(paradas), SpreadMode::Pad, Transform::identity());
+        if let (Some(p), Some(s)) = (caminho, s) {
+            let t = Paint { shader: s, anti_alias: true, ..Paint::default() };
+            let risco = Stroke { width: largura, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
+            self.pixels.stroke_path(&p, &t, &risco, self.base, self.recorte.as_ref());
+        }
+    }
+
+    /// Cola uma imagem pronta na posição dada em pixels.
+    pub fn colar(&mut self, imagem: &Pixmap, x: i32, y: i32) {
+        self.pixels.draw_pixmap(x, y, imagem.as_ref(), &Default::default(), Transform::identity(), self.recorte.as_ref());
     }
 
     pub fn degrade(&mut self, caminho: Option<Path>, de: (f32, f32), ate: (f32, f32), paradas: &[(f32, Cor)]) {
