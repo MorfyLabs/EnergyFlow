@@ -1,4 +1,4 @@
-NOBREAK 3S - ESP32-S3 SuperMini            (app 9.1)
+NOBREAK 3S - ESP32-S3 SuperMini            (app 10.1)
 
 LIGACAO
   Entrada VCC do sensor  -> P+ do BMS
@@ -21,7 +21,9 @@ GRAVAR (Arduino IDE)
 
 PRIMEIRO USO
   1. Confira WIFI_NOME e WIFI_SENHA no topo do .ino (rede 2,4 GHz do roteador).
-  2. Instale o Nobreak.apk (pode instalar por cima da versao anterior).
+  2. Baixe o Nobreak.apk em
+     https://github.com/MorfyLabs/EnergyFlow/releases/latest
+     (vindo da 9.1 ou anterior, desinstale o app antigo antes).
   3. Abra o app com o celular no Wi-Fi do roteador: ele acha o ESP sozinho.
 
 AS TELAS
@@ -32,7 +34,8 @@ AS TELAS
             Minima, media, maxima, variacao, tempo na bateria, quedas,
             resumo por semana ou mes e exportacao em planilha (CSV).
   Eventos   faltas e voltas de energia, bateria carregada ou baixa, sinal.
-  Ajustes   alertas (um a um), capacidade do pack, consumo, IP, historico.
+  Ajustes   demonstracao, tema e mascote, atualizacao do app, alertas
+            (um a um, com botao de teste), capacidade, consumo, IP, historico.
 
 HISTORICO
   - Com pouco historico, o grafico mostra so o tempo que ja tem dados.

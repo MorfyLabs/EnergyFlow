@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Compila e assina o app. Precisa do JDK 17+, das build-tools 34 e do android.jar (API 34).
-#   ANDROID_BT=.../build-tools/34.0.0  ANDROID_JAR=.../platforms/android-34/android.jar
+# Compila e assina o app. Precisa do JDK 17+, das build-tools 35 e do android.jar (API 34).
+#   ANDROID_BT=.../build-tools/35.0.0  ANDROID_JAR=.../platforms/android-34/android.jar
 #   NOBREAK_KEYSTORE=.../nobreak-release.p12  NOBREAK_SENHA=...  ./build.sh "o que mudou"
 # Saida em app/saida/: Nobreak.apk e atualizacao.json (os dois vao juntos na release).
 set -euo pipefail
