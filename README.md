@@ -43,6 +43,10 @@
 
 > **Vindo da versão 9.1 ou anterior?** A assinatura mudou: desinstale o app antigo antes. O histórico guardado no celular é apagado, e o app baixa de novo o que o ESP32 guardou.
 
+## No computador (Windows)
+
+O mesmo app para o PC, achando o ESP32 sozinho na rede: ao vivo, gráficos, eventos, avisos e os 11 mascotes. E o mascote pode ser **solto na área de trabalho**: ele flutua pela tela, você arrasta para onde quiser e muda o tamanho com a roda do mouse. Fica só na área de trabalho ou por cima dos programas, e se esconde quando há jogo em tela cheia.
+
 ## Atualizar
 
 No app, em **Ajustes → Atualização do app → Procurar atualização**. O app baixa a versão nova, confere o arquivo e abre o instalador do Android.
@@ -61,6 +65,7 @@ A ligação do sensor e a gravação do firmware estão no [LEIA-ME.txt](./LEIA-
 |---|---|
 | `nobreak_esp32/` | firmware (Arduino IDE), com atualização pelo Wi-Fi e histórico gravado no ESP32 |
 | `app/` | app Android em Java |
+| `pc/` | programa para Windows em Python (PySide6); o instalador é gerado pelo GitHub Actions |
 
 `app/build.sh "o que mudou"` compila, assina e gera `app/saida/Nobreak.apk` e `app/saida/atualizacao.json`. A chave de assinatura fica **fora** do repositório (veja as variáveis no topo do script).
 

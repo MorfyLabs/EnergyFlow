@@ -1,3 +1,9 @@
 *.keystore
 *.zip
 app/saida/
+__pycache__/
+.pytest_cache/
+pc/build/
+pc/dist/
+pc/*.spec
+pc/saida/

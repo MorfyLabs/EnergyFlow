@@ -1,0 +1,47 @@
+name: EnergyFlow para Windows
+
+on:
+  push:
+    paths: ["pc/**", "app/assets/fontes/**", ".github/workflows/pc.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requisitos.txt pytest pyinstaller
+      - run: python -m pytest -q
+      - name: Programa
+        run: >
+          pyinstaller --noconfirm --windowed --name EnergyFlow --icon energyflow.ico
+          --add-data "../app/assets/fontes;fontes" --add-data "TERCEIROS.txt;." iniciar.py
+      - name: Confere se abre
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\EnergyFlow\EnergyFlow.exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { throw "O programa fechou sozinho" }
+          if (-not (Test-Path "$env:APPDATA\EnergyFlow\historico.db")) { throw "Não criou o histórico" }
+          Stop-Process -Id $p.Id
+      - name: Instalador
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $versao = python -c "import energyflow; print(energyflow.__version__)"
+          & $iscc "/DVersao=$versao" instalador.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EnergyFlow-Windows
+          path: pc/saida/*.exe
