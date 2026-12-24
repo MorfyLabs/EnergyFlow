@@ -4,6 +4,7 @@ pub mod aviso;
 pub mod grafico;
 pub mod logo;
 mod paginas;
+pub use paginas::nome_do_evento;
 
 use std::collections::HashMap;
 
@@ -216,6 +217,13 @@ impl Janela {
 
     pub fn editando(&self) -> bool {
         self.campo.is_some()
+    }
+
+    /// Janela fechada: devolve a memória dos desenhos guardados.
+    pub fn liberar(&mut self) {
+        self.fundo = None;
+        self.minis.clear();
+        self.carregado = None;
     }
 
     /// Ao abrir a janela ou mudar o histórico: lê de novo.

@@ -65,6 +65,11 @@ impl Passeio {
         (self.arrastando, self.destino, self.direcao, self.ritmo) = (true, None, 0, 0.0);
     }
 
+    /// Levado pelo mouse.
+    pub fn mover(&mut self, x: f64, y: f64) {
+        (self.x, self.y) = (x, y);
+    }
+
     pub fn soltar(&mut self, areas: &[Area]) {
         self.arrastando = false;
         self.prender(areas);
@@ -152,6 +157,9 @@ pub struct Janela {
     pub classe: String,
     pub visivel: bool,
 }
+
+/// A área de trabalho (inclusive depois de Win+D).
+pub const AREA_DE_TRABALHO: [&str; 2] = ["Progman", "WorkerW"];
 
 /// Telas do próprio Windows que cobrem tudo e não são jogo (área de trabalho, Iniciar, Alt+Tab).
 pub const SISTEMA: [&str; 5] = ["Progman", "WorkerW", "Windows.UI.Core.CoreWindow",

@@ -192,3 +192,27 @@ fn config_da_versao_anterior_sobrevive_a_um_campo_estragado() {
     assert_eq!((p.ip.as_str(), p.mah, p.pet, p.pet_x, p.pet_y, p.queda_desde), ("192.168.0.7", 2500, true, Some(-40), Some(900), 5));
     assert_eq!(energyflow::nucleo::estado::Prefs::de_json("lixo").limite, 20);
 }
+
+#[test]
+fn o_relatorio_e_um_pdf_com_a_tabela_de_posicoes_certa() {
+    use energyflow::nucleo::banco::Banco;
+    use energyflow::nucleo::estado::{Estado, Prefs};
+    let agora = 1_790_000_000;
+    let mut banco = Banco::memoria().unwrap();
+    energyflow::nucleo::demo::preencher(&mut banco, agora).unwrap();
+    let mut e = Estado::novo(banco, Prefs::default(), agora, 0.0);
+    e.demo = true;
+    e.aplicar_demo(13.0);
+    let pdf = energyflow::relatorio::gerar(&e, agora);
+    let texto = std::str::from_utf8(&pdf).expect("só ASCII");
+    assert!(texto.starts_with("%PDF-1.4") && texto.ends_with("%%EOF\n"));
+    let inicio: usize = texto.rsplit("startxref\n").next().unwrap().lines().next().unwrap().parse().unwrap();
+    assert!(texto[inicio..].starts_with("xref"));
+    for (i, linha) in texto[inicio..].lines().skip(3).take_while(|l| l.ends_with("n ")).enumerate() {
+        let onde: usize = linha[..10].parse().unwrap();
+        assert!(texto[onde..].starts_with(&format!("{} 0 obj", i + 1)));
+    }
+    if let Ok(saida) = std::env::var("EF_PDF") {
+        std::fs::write(saida, &pdf).unwrap();
+    }
+}

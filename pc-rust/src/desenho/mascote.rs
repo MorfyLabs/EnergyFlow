@@ -306,6 +306,11 @@ impl Mascote {
             semente: 0x2545F491 ^ estilo as u32, tema: super::tema::tema(false) }
     }
 
+    /// Um pulinho (ao ser solto depois de arrastado).
+    pub fn pular(&mut self) {
+        self.pulo = 1.0;
+    }
+
     /// Faz o efeito especial agora.
     pub fn cutucar(&mut self) {
         if self.humor != Humor::Dormindo && self.especial.is_none() {
