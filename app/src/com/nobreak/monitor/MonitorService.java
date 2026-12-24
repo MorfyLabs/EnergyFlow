@@ -55,7 +55,8 @@ public class MonitorService extends Service implements Nucleo.Ouvinte {
 
     @Override
     public void atualizou() {
-        String texto = Nucleo.conectado
+        String texto = Nucleo.demo ? "Demonstra\u00e7\u00e3o ligada: alertas reais pausados"
+                : Nucleo.conectado
                 ? String.format(Locale.getDefault(), "%d%%  \u2022  %.2f V  \u2022  %s",
                 Nucleo.porcento, Nucleo.volts, Status.nome())
                 : "Sem conex\u00e3o com o ESP32";

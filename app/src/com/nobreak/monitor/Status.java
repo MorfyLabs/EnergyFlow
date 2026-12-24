@@ -7,13 +7,27 @@ final class Status {
     private static final Detector detector = new Detector();
     static int modo = INDEFINIDO;
 
+    private static boolean demonstrando, cheiaDemo;
+
+    static void demonstrar(int modoDemo, boolean estaCheia) {
+        demonstrando = true;
+        modo = modoDemo;
+        cheiaDemo = estaCheia;
+    }
+
+    static void reiniciar() {
+        demonstrando = false;
+        detector.limpar();
+        modo = INDEFINIDO;
+    }
+
     static void atualizar() {
         detector.adicionar(Nucleo.ultimaResposta, Nucleo.volts);
         modo = detector.modo;
     }
 
     static boolean cheia() {
-        return detector.cheia;
+        return demonstrando ? cheiaDemo : detector.cheia;
     }
 
     static String nome() {
@@ -34,10 +48,10 @@ final class Status {
     }
 
     static int cor() {
-        if (cheia()) return 0xFF00E5A8;
-        if (modo == CARREGANDO) return 0xFF00B8FF;
-        if (Nucleo.porcento <= Nucleo.prefs.getInt("limite", 20)) return 0xFFFF5C7A;
-        if (modo == DESCARREGANDO) return 0xFFFFC14D;
-        return 0xFFFFFFFF;
+        if (cheia()) return Ui.VERDE;
+        if (modo == CARREGANDO) return Ui.AZUL;
+        if (Nucleo.porcento <= Nucleo.prefs.getInt("limite", 20)) return Ui.VERMELHO;
+        if (modo == DESCARREGANDO) return Ui.AMARELO;
+        return Ui.BRANCO;
     }
 }

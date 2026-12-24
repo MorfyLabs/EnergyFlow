@@ -48,7 +48,10 @@ final class Nucleo {
     private static final List<Ouvinte> OUVINTES = new ArrayList<>();
 
     static SharedPreferences prefs;
-    static Banco banco;
+    static volatile Banco banco; // o real, ou o de demonstracao
+    private static Banco bancoReal, bancoDemo;
+    private static Context contexto;
+    static boolean demo;
     static boolean conectado, procurando;
     static float volts, celula;
     static int porcento;
@@ -76,8 +79,9 @@ final class Nucleo {
         if (prefs != null) return;
         Context app = c.getApplicationContext();
         prefs = app.getSharedPreferences("nobreak", Context.MODE_PRIVATE);
-        banco = new Banco(app);
-        DADOS.execute(banco::limparAntigos);
+        contexto = app;
+        banco = bancoReal = new Banco(app, "historico.db");
+        DADOS.execute(bancoReal::limparAntigos);
         ultimaResposta = SystemClock.elapsedRealtime();
         // Uma queda em andamento so continua valendo se o app a viu ha pouco
         emQueda = prefs.getLong("quedaDesde", 0) > 0 && agora() - prefs.getLong("vistoEm", 0) < 180;
@@ -104,7 +108,53 @@ final class Nucleo {
     }
 
     static boolean naBateria() {
-        return emQueda;
+        return demo ? Demo.naBateria() : emQueda;
+    }
+
+    /** Liga ou desliga os dados emulados. O historico real nao e tocado. */
+    static void demonstrar(boolean sim) {
+        if (sim == demo) return;
+        if (sim) {
+            salvarMinuto();
+            quantos = 0;
+            minuto = -1;
+            demo = true;
+            procurando = false;
+            if (bancoDemo == null) bancoDemo = new Banco(contexto, "demo.db");
+            banco = bancoDemo;
+            final Banco alvo = bancoDemo;
+            final long t = agora();
+            DADOS.execute(() -> Demo.preencher(alvo, t));
+            Demo.reiniciar();
+            aplicarDemo();
+        } else {
+            demo = false;
+            banco = bancoReal;
+            Status.reiniciar();
+            ultimoModo = Status.INDEFINIDO;
+            eraCheia = null;
+            baixaDesde = 0;
+            conectado = false;
+            falhas = 0;
+            porcento = 0;
+            ultimaResposta = SystemClock.elapsedRealtime();
+        }
+        versao++;
+        avisarTodos();
+        UI.removeCallbacks(consultar);
+        if (rodando) UI.post(consultar);
+    }
+
+    /** Gera a proxima leitura emulada. */
+    static void aplicarDemo() {
+        Demo.Leitura r = Demo.ler(SystemClock.elapsedRealtime());
+        conectado = r.conectado;
+        porcento = r.porcento;
+        volts = r.volts;
+        celula = r.volts / 3f;
+        uptime = r.uptime;
+        Status.demonstrar(r.modo, r.cheia);
+        avisoSync = "Demonstra\u00e7\u00e3o: nada \u00e9 lido do ESP32";
     }
 
     static void observar(Ouvinte o) {
@@ -134,6 +184,12 @@ final class Nucleo {
     private static final Runnable consultar = new Runnable() {
         @Override public void run() {
             UI.removeCallbacks(this);
+            if (demo) {
+                aplicarDemo();
+                avisarTodos();
+                if (rodando) UI.postDelayed(this, 1000);
+                return;
+            }
             final String ip = prefs.getString("ip", "");
             // Sem IP ou sem resposta: procura sozinho (menos vezes quando e so o servico)
             boolean telaAberta = false;
@@ -173,6 +229,7 @@ final class Nucleo {
     };
 
     private static void aplicar(JSONObject j) {
+        if (demo) return; // resposta que chegou depois de ligar a demonstracao
         conectado = j != null && j.has("tensao");
         falhas = conectado ? 0 : falhas + 1;
         long relogio = SystemClock.elapsedRealtime();
@@ -219,7 +276,8 @@ final class Nucleo {
         final long t = minuto;
         final int med = (int) (soma / quantos), min = menor, max = maior;
         gravado = SystemClock.elapsedRealtime();
-        DADOS.execute(() -> banco.gravar(t, med, min, max));
+        final Banco alvo = bancoReal;
+        DADOS.execute(() -> alvo.gravar(t, med, min, max));
         prefs.edit().putLong("vistoEm", agora()).apply();
     }
 
@@ -276,8 +334,9 @@ final class Nucleo {
     private static void registrar(int tipo) {
         final long t = agora();
         final int mv = Math.round(volts * 1000);
+        final Banco alvo = bancoReal;
         DADOS.execute(() -> {
-            banco.evento(t, tipo, mv);
+            alvo.evento(t, tipo, mv);
             UI.post(() -> {
                 versao++;
                 avisarTodos();
@@ -290,7 +349,7 @@ final class Nucleo {
     static void sincronizar(boolean jaAgora) {
         final String ip = prefs.getString("ip", "");
         long relogio = SystemClock.elapsedRealtime();
-        if (sincronizando || ip.isEmpty() || (!jaAgora && relogio - ultimaSync < 300000)) return;
+        if (demo || sincronizando || ip.isEmpty() || (!jaAgora && relogio - ultimaSync < 300000)) return;
         sincronizando = true;
         ultimaSync = relogio;
         SYNC.execute(() -> {
@@ -314,7 +373,7 @@ final class Nucleo {
                         linhas.add(n);
                         maisNova = Math.max(maisNova, n[0]);
                     }
-                    novas += banco.importar(linhas);
+                    novas += bancoReal.importar(linhas);
                     if (maisNova == desde) break;
                     desde = maisNova;
                     prefs.edit().putLong("espAte", desde).apply();
@@ -332,7 +391,7 @@ final class Nucleo {
             final boolean mudou = novas > 0;
             UI.post(() -> {
                 sincronizando = false;
-                avisoSync = mensagem;
+                if (!demo) avisoSync = mensagem;
                 if (mudou) versao++;
                 avisarTodos();
             });

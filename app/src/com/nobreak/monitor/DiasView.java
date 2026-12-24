@@ -40,6 +40,7 @@ final class DiasView extends View {
     DiasView(Context c) {
         super(c);
         d = getResources().getDisplayMetrics().density;
+        p.setTypeface(Ui.fonte(c, Ui.NORMAL));
         setContentDescription("Resumo por dia");
         toque = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
             @Override
@@ -160,7 +161,7 @@ final class DiasView extends View {
                 float yMed = base - (base - topo) * (dia.med - min) / (max - min);
                 p.setColor(0xFFFFFFFF);
                 p.setShader(new LinearGradient(0, yMax, 0, Math.max(yMin, yMax + 1),
-                        0xFF00E5A8, 0xFF7C4DFF, Shader.TileMode.CLAMP));
+                        Ui.VERDE, Ui.LILAS, Shader.TileMode.CLAMP));
                 c.drawRoundRect(new RectF(x - barra / 2, yMax - 3 * d, x + barra / 2, yMin + 3 * d),
                         barra / 2, barra / 2, p);
                 p.setShader(null);
@@ -170,7 +171,7 @@ final class DiasView extends View {
             p.setShader(null);
             p.setTextSize(10 * d);
             if (dia.quedas > 0) {
-                p.setColor(0xFFFF5C7A);
+                p.setColor(Ui.VERMELHO);
                 c.drawText("\u26a1" + dia.quedas, x, 12 * d, p);
             }
             if (dias.size() <= 7 || (dias.size() - 1 - i) % 5 == 0) {

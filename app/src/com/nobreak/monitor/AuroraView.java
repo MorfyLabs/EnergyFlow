@@ -9,18 +9,20 @@ import android.graphics.Shader;
 import android.os.SystemClock;
 import android.view.View;
 
-/** Fundo animado: manchas de luz que se movem devagar, como uma aurora. */
+/** Fundo: tres luzes suaves que passeiam bem devagar e algumas estrelinhas. */
 final class AuroraView extends View {
-    private final int[] cores = {0xFF00E5A8, 0xFF7C4DFF, 0xFF00B8FF, 0xFFFF4FD8};
-    private final Paint[] tintas = new Paint[4];
-    private final Shader[] luzes = new Shader[4];
+    private final int[] cores = {Ui.VERDE, Ui.LILAS, Ui.AZUL};
+    private final float[][] lugares = {{0.05f, 0.08f}, {1f, 0.34f}, {0.2f, 0.92f}};
+    private final Paint[] tintas = new Paint[3];
+    private final Paint estrela = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Shader[] luzes = new Shader[3];
     private final Matrix m = new Matrix();
 
     AuroraView(Context c) {
         super(c);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 3; i++) {
             luzes[i] = new RadialGradient(0, 0, 1,
-                    new int[]{cores[i] & 0x00FFFFFF | 0x80000000, cores[i] & 0x00FFFFFF},
+                    new int[]{Ui.alfa(cores[i], 0x3D), Ui.alfa(cores[i], 0)},
                     null, Shader.TileMode.CLAMP);
             tintas[i] = new Paint(Paint.ANTI_ALIAS_FLAG);
             tintas[i].setShader(luzes[i]);
@@ -30,18 +32,22 @@ final class AuroraView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        float w = getWidth(), h = getHeight();
-        c.drawColor(0xFF070B1A);
-        float t = SystemClock.uptimeMillis() / 4000f;
-        for (int i = 0; i < 4; i++) {
-            float x = w * (0.5f + 0.45f * (float) Math.sin(t * (0.5f + i * 0.13f) + i * 1.7f));
-            float y = h * (0.12f + i * 0.24f + 0.08f * (float) Math.cos(t * 0.7f + i));
-            float r = Math.max(w, h) * 0.42f;
-            m.setScale(r, r * 0.7f);
-            m.postTranslate(x, y);
+        float w = getWidth(), h = getHeight(), d = getResources().getDisplayMetrics().density;
+        c.drawColor(Ui.FUNDO);
+        float t = SystemClock.uptimeMillis() / 9000f;
+        float r = Math.max(w, h) * 0.45f;
+        for (int i = 0; i < 3; i++) {
+            m.setScale(r, r);
+            m.postTranslate(w * lugares[i][0] + w * 0.12f * (float) Math.sin(t + i * 2),
+                    h * lugares[i][1] + h * 0.04f * (float) Math.cos(t * 0.8f + i));
             luzes[i].setLocalMatrix(m);
             c.drawRect(0, 0, w, h, tintas[i]);
         }
-        postInvalidateDelayed(50);
+        for (int i = 0; i < 18; i++) {
+            float x = w * ((i * 0.618f + 0.11f) % 1f), y = h * ((i * 0.377f + 0.05f) % 1f);
+            estrela.setColor(Ui.alfa(0xFFFFFFFF, 25 + (int) (30 * (1 + Math.sin(t * 9 + i * 3)))));
+            c.drawCircle(x, y, (i % 3 == 0 ? 1.6f : 1f) * d, estrela);
+        }
+        postInvalidateDelayed(60);
     }
 }

@@ -68,6 +68,7 @@ final class GraficoView extends View {
         this.interativo = interativo;
         d = getResources().getDisplayMetrics().density;
         inicio = Nucleo.agora() - duracao;
+        p.setTypeface(Ui.fonte(c, Ui.NORMAL));
         setContentDescription("Gr\u00e1fico do hist\u00f3rico");
         if (interativo) prepararGestos(c);
     }
@@ -442,7 +443,7 @@ final class GraficoView extends View {
         // periodos na bateria
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0x33FF5C7A);
+        p.setColor(0x33FF6F8B);
         for (long[] i : Evento.naBateria(eventos, Nucleo.agora(), Nucleo.naBateria())) {
             if (i[1] < inicio || i[0] > fim) continue;
             float x1 = esquerda + largura * (i[0] - inicio) / duracao;
@@ -527,7 +528,7 @@ final class GraficoView extends View {
         if (ate - de == 1) {
             p.setShader(null);
             p.setStyle(Paint.Style.FILL);
-            p.setColor(0xFF00E5A8);
+            p.setColor(Ui.VERDE);
             c.drawCircle(Math.min(posX(primeiroDoTrecho, largura), direita - 4 * d),
                     base - (valor(primeiroDoTrecho.med) - min) * escala, 4 * d, p);
             return;
@@ -553,13 +554,14 @@ final class GraficoView extends View {
         faixa.close();
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFFFFFFFF);
-        p.setShader(new LinearGradient(esquerda, 0, direita, 0, 0x4400E5A8, 0x447C4DFF,
+        p.setShader(new LinearGradient(esquerda, 0, direita, 0, 0x5535E0A1, 0x55A594FF,
                 Shader.TileMode.CLAMP));
         c.drawPath(faixa, p);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(2.2f * d);
+        p.setStrokeWidth(2.8f * d);
+        p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeJoin(Paint.Join.ROUND);
-        p.setShader(new LinearGradient(esquerda, 0, direita, 0, 0xFF00E5A8, 0xFF9D7BFF,
+        p.setShader(new LinearGradient(esquerda, 0, direita, 0, Ui.VERDE, Ui.LILAS,
                 Shader.TileMode.CLAMP));
         c.drawPath(linha, p);
         p.setShader(null);
@@ -594,7 +596,7 @@ final class GraficoView extends View {
         float lx = x + 150 * d < direita ? x + 8 * d : x - 150 * d;
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xEE141B36);
+        p.setColor(0xF21B2348);
         c.drawRoundRect(new RectF(lx, topo + 4 * d, lx + 142 * d, topo + 62 * d), 10 * d, 10 * d, p);
         texto(c, l1, lx + 10 * d, topo + 20 * d, Paint.Align.LEFT, 0xAAFFFFFF, 11);
         texto(c, l2, lx + 10 * d, topo + 38 * d, Paint.Align.LEFT, 0xFFFFFFFF, 13);
