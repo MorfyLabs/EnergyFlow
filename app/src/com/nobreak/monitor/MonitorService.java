@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
@@ -23,23 +24,39 @@ public class MonitorService extends Service implements Nucleo.Ouvinte {
         super.onCreate();
         Nucleo.iniciar(this);
         avisos = getSystemService(NotificationManager.class);
-        if (Build.VERSION.SDK_INT >= 26) {
-            avisos.createNotificationChannel(new NotificationChannel(
-                    "status", "Monitoramento", NotificationManager.IMPORTANCE_LOW));
-            avisos.createNotificationChannel(new NotificationChannel(
-                    "alerta", "Alertas", NotificationManager.IMPORTANCE_HIGH));
-        }
-        startForeground(1, montar("status", "Nobreak", "Monitorando...", true));
+        criarCanais(this);
+        startForeground(1, montar(this, "status", "Nobreak", "Monitorando...", true));
         trava = getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nobreak:monitor");
         trava.acquire();
         Nucleo.observar(this);
     }
 
-    private Notification montar(String canal, String titulo, String texto, boolean fixa) {
+    private static void criarCanais(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager n = c.getSystemService(NotificationManager.class);
+        n.createNotificationChannel(new NotificationChannel(
+                "status", "Monitoramento", NotificationManager.IMPORTANCE_LOW));
+        n.createNotificationChannel(new NotificationChannel(
+                "alerta", "Alertas", NotificationManager.IMPORTANCE_HIGH));
+    }
+
+    /** Alerta de exemplo. Devolve falso se o Android estiver bloqueando os alertas. */
+    static boolean testar(Context c) {
+        criarCanais(c);
+        NotificationManager n = c.getSystemService(NotificationManager.class);
+        if (!n.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT >= 26 && n.getNotificationChannel("alerta").getImportance()
+                == NotificationManager.IMPORTANCE_NONE) return false;
+        n.notify(9, montar(c, "alerta", "Teste do Nobreak",
+                "Se apareceu, os alertas funcionam neste celular.", false));
+        return true;
+    }
+
+    private static Notification montar(Context c, String canal, String titulo, String texto, boolean fixa) {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, canal)
-                : new Notification.Builder(this);
+                ? new Notification.Builder(c, canal)
+                : new Notification.Builder(c);
         if (Build.VERSION.SDK_INT < 26 && !fixa) {
             b.setDefaults(Notification.DEFAULT_ALL).setPriority(Notification.PRIORITY_HIGH);
         }
@@ -48,26 +65,27 @@ public class MonitorService extends Service implements Nucleo.Ouvinte {
                 .setContentText(texto)
                 .setOngoing(fixa)
                 .setOnlyAlertOnce(fixa)
-                .setContentIntent(PendingIntent.getActivity(this, 0,
-                        new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                .setContentIntent(PendingIntent.getActivity(c, 0,
+                        new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
                 .build();
     }
 
     @Override
     public void atualizou() {
-        String texto = Nucleo.conectado
+        String texto = Nucleo.demo ? "Demonstra\u00e7\u00e3o ligada: alertas reais pausados"
+                : Nucleo.conectado
                 ? String.format(Locale.getDefault(), "%d%%  \u2022  %.2f V  \u2022  %s",
                 Nucleo.porcento, Nucleo.volts, Status.nome())
                 : "Sem conex\u00e3o com o ESP32";
         if (!texto.equals(ultimoTexto)) {
             ultimoTexto = texto;
-            avisos.notify(1, montar("status", "Nobreak", texto, true));
+            avisos.notify(1, montar(this, "status", "Nobreak", texto, true));
         }
     }
 
     private void alertar(String chave, int id, String titulo, String texto) {
         if (Nucleo.prefs.getBoolean(chave, true)) {
-            avisos.notify(id, montar("alerta", titulo, texto, false));
+            avisos.notify(id, montar(this, "alerta", titulo, texto, false));
         }
     }
 
@@ -92,6 +110,8 @@ public class MonitorService extends Service implements Nucleo.Ouvinte {
 
     @Override
     public int onStartCommand(Intent i, int flags, int id) {
+        ultimoTexto = ""; // reposta o aviso fixo (a permissao pode ter acabado de sair)
+        atualizou();
         return START_STICKY;
     }
 

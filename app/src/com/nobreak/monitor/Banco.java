@@ -29,8 +29,8 @@ final class Banco extends SQLiteOpenHelper {
         }
     }
 
-    Banco(Context c) {
-        super(c, "historico.db", null, 1);
+    Banco(Context c, String arquivo) {
+        super(c, arquivo, null, 1);
     }
 
     @Override
