@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import socket
 import time
+from http.client import HTTPException
 from urllib.request import ProxyHandler, build_opener
 
 PORTA = 4210
@@ -69,7 +70,7 @@ def ler(ip: str) -> dict | None:
         dados = json.loads(baixar(f"http://{ip}/api"))
         float(dados["tensao"])
         return dados
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, HTTPException, ValueError, KeyError, TypeError):
         return None
 
 

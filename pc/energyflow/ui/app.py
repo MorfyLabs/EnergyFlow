@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 import traceback
+from http.client import HTTPException
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, Qt, QTimer, QUrl, Signal
@@ -19,10 +20,9 @@ from .. import __version__, windows
 from ..nucleo import atualiza, demo, eventos, rede
 from ..nucleo.banco import Banco
 from ..nucleo.estado import PADRAO, Estado
-from . import relatorio, tema
+from . import logo, relatorio, tema
 from .aviso import Avisos, tela_cheia_exclusiva
 from .janela import Janela, humor_de
-from .mascote import FELIZ, Mascote
 from .pet import Pet
 
 _INSTANCIA = "EnergyFlow-MorfyLabs"
@@ -64,23 +64,18 @@ def ler_prefs(caminho: Path) -> dict:
     return prefs
 
 
-def icone(modelo: int = 0, porcento: int | None = None, cor: QColor | None = None) -> QIcon:
-    """Ícone da janela (o mascote) ou da bandeja (a porcentagem em um círculo)."""
+def icone_bandeja(porcento: int, cor: QColor) -> QIcon:
+    """A porcentagem em um quadradinho da cor do estado."""
     pix = QPixmap(64, 64)
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
-    if porcento is None:
-        m = Mascote(modelo, parado=True)
-        m.definir(72, True, FELIZ, 20, 0)
-        m.pintar(p, 64, 64, 1.0)
-    else:
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(cor)
-        p.drawRoundedRect(0, 0, 64, 64, 18, 18)
-        p.setPen(QColor("#0B0F22"))
-        p.setFont(tema.fonte(30 if porcento >= 100 else 38, 700))
-        p.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, str(porcento))
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(cor)
+    p.drawRoundedRect(0, 0, 64, 64, 18, 18)
+    p.setPen(QColor("#0B0F22"))
+    p.setFont(tema.fonte(30 if porcento >= 100 else 38, 700))
+    p.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, str(porcento))
     p.end()
     return QIcon(pix)
 
@@ -117,13 +112,21 @@ class Rede(QObject):
         self.acordar.set()
 
     def _rodar(self) -> None:
-        procurou = historico = -1e9
+        self._procurou = self._historico_em = -1e9
         while not self._parar:
+            try:
+                self._uma_volta()
+            except Exception:  # um erro inesperado não pode parar o monitoramento
+                sys.excepthook(*sys.exc_info())
+            self.acordar.wait(2)
+            self.acordar.clear()
+
+    def _uma_volta(self) -> None:
             agora = time.monotonic()
             if not self.pausada:
                 espera = 10 if self.visivel else 60
-                if self._procurar_ja or (self.precisa_procurar() and agora - procurou >= espera):
-                    pedido, self._procurar_ja, procurou = self._procurar_ja, False, agora
+                if self._procurar_ja or (self.precisa_procurar() and agora - self._procurou >= espera):
+                    pedido, self._procurar_ja, self._procurou = self._procurar_ja, False, agora
                     ip = rede.procurar(self.placas)
                     if ip:
                         self.achou.emit(ip)
@@ -134,17 +137,15 @@ class Rede(QObject):
                 if ip:
                     resposta = rede.ler(ip)
                     self.leitura.emit(resposta, ip)
-                    if resposta and time.monotonic() - historico >= 300:
-                        historico = time.monotonic()
+                    if resposta and time.monotonic() - self._historico_em >= 300:
+                        self._historico_em = time.monotonic()
                         self._historico(ip)
-            self.acordar.wait(2)
-            self.acordar.clear()
 
     def _historico(self, ip: str) -> None:
         agora = int(time.time())
         try:
             linhas = rede.historico(ip, self.prefs.get("espAte", 0), agora)
-        except (OSError, ValueError):
+        except (OSError, HTTPException, ValueError):
             return  # firmware antigo, sem histórico
         if linhas:
             self.historico.emit(linhas)
@@ -211,13 +212,13 @@ class Programa(QObject):
         self.avisos = Avisos(self.mostrar)
 
         self.janela = Janela()
-        self.janela.setWindowIcon(icone(self.prefs["modelo"]))
+        self.janela.setWindowIcon(logo.icone())
         self.janela.mudou.connect(self.mudou)
         self.pet = Pet(self.prefs)
         self.pet.abrir.connect(self.mostrar)
         self.pet.mudou.connect(self.opcoes_do_pet)
 
-        self.bandeja = QSystemTrayIcon(icone(self.prefs["modelo"]))
+        self.bandeja = QSystemTrayIcon(logo.icone())
         menu = QMenu()
         menu.addAction("Abrir o EnergyFlow").triggered.connect(self.mostrar)
         self.acao_pet = QAction("Mascote na área de trabalho", menu)
@@ -311,7 +312,7 @@ class Programa(QObject):
         if not caminho:
             return
         try:
-            relatorio.gerar(caminho, self.estado, icone(self.prefs["modelo"]).pixmap(64, 64))
+            relatorio.gerar(caminho, self.estado, logo.imagem(128))
         except OSError as erro:
             QMessageBox.warning(self.janela, "EnergyFlow", f"Não deu para salvar: {erro}")
             return
@@ -328,8 +329,7 @@ class Programa(QObject):
         chave = (e.porcento, m.cor.name()) if e.conectado else None
         if chave != self._icone_atual:
             self._icone_atual = chave
-            self.bandeja.setIcon(icone(porcento=chave[0], cor=m.cor) if chave
-                                 else icone(self.prefs["modelo"]))
+            self.bandeja.setIcon(icone_bandeja(chave[0], m.cor) if chave else logo.icone())
 
     def avisar(self, tipo: int) -> None:
         textos = {
@@ -351,7 +351,7 @@ class Programa(QObject):
             self.avisos.mostrar(titulo, texto, self.prefs["modelo"], e.porcento, humor_de(e),
                                 self.prefs["limite"], e.fluxo())
         else:
-            self.bandeja.showMessage(titulo, texto, icone(self.prefs["modelo"]), 8000)
+            self.bandeja.showMessage(titulo, texto, logo.icone(), 8000)
 
     # ------------------------------------------------------------ ações
 
@@ -380,7 +380,7 @@ class Programa(QObject):
             self.aplicar_tema()
             self._remontar()
         elif o_que == "modelo":
-            self.janela.setWindowIcon(icone(self.prefs["modelo"]))
+            self.janela.setWindowIcon(logo.icone())
             self._icone_atual = -1
             self.pet.aplicar()
             self._remontar()
@@ -429,6 +429,9 @@ class Programa(QObject):
 
     def aplicar_tema(self) -> None:
         escolha = self.prefs["tema"]
+        # a barra de título do Windows acompanha o tema
+        esquema = (Qt.ColorScheme.Light, Qt.ColorScheme.Dark, Qt.ColorScheme.Unknown)[max(0, min(2, escolha))]
+        self.app.styleHints().setColorScheme(esquema)
         if escolha == 2:
             tema.usar(self.app.styleHints().colorScheme() == Qt.ColorScheme.Light)
         else:

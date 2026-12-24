@@ -28,7 +28,7 @@ class Estado:
         self.versao = 0  # muda quando entra evento ou histórico novo
         self.demo = False
         self._falhas = 0
-        self._resposta = relogio()
+        self._resposta = self._tentou = relogio()
         self._minuto = -1
         self._buraco = 0  # última leitura antes de um tempo sem o computador acompanhar
         self._soma: list[int] = []
@@ -53,6 +53,9 @@ class Estado:
         if self.demo:
             return
         agora = self._relogio()
+        if agora - self._tentou > 60:  # o PC dormiu (ou o app parou): os 90 s começam de novo
+            self._resposta = agora
+        self._tentou = agora
         self.conectado = dados is not None
         if dados is None:
             self._falhas += 1

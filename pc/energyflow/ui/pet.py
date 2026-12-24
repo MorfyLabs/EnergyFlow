@@ -43,6 +43,7 @@ class Pet(QWidget):
         self._menu: QMenu | None = None
         self._relogio = anima.relogio(self, self.tique)
         self._resto = QPointF()
+        self._custo = 0.0
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
@@ -131,7 +132,8 @@ class Pet(QWidget):
         if andou:
             self._posicionar()
         # andando: um quadro por quadro do monitor; parado, 60 já basta e gasta bem menos
-        intervalo = anima.quadro_ms() if andou else max(16, anima.quadro_ms())
+        ritmo = anima.intervalo(self._custo)
+        intervalo = ritmo if andou else max(16, ritmo)
         if self._relogio.interval() != intervalo:
             self._relogio.setInterval(intervalo)
         self.update()
@@ -147,7 +149,9 @@ class Pet(QWidget):
     def paintEvent(self, e) -> None:
         p = QPainter(self)
         p.translate(self._resto)
-        self.mascote.pintar(p, self.width() - 1, self.height() - 1, time.monotonic())
+        inicio = time.monotonic()
+        self.mascote.pintar(p, self.width() - 1, self.height() - 1, inicio)
+        self._custo += ((time.monotonic() - inicio) * 1000 - self._custo) * .1
 
     # ------------------------------------------------------------ mouse
 

@@ -69,28 +69,26 @@ def reconstruir(linhas: list[tuple[int, int, int, int]], desde: int,
     última vez que o app leu ao vivo. O horário é aproximado e uma queda curta pode escapar.
     """
     novas: list[Evento] = []
-    nivel = fundo = 0
-    anterior = 0
+    antes: list[int] = []  # as últimas médias: uma queda pode se dividir em duas delas
+    fundo = anterior = 0
     caindo = False
     for t, med, _menor, _maior in linhas:
         if anterior and t - anterior > 1200:  # buraco no histórico: não dá para comparar
-            nivel, caindo = 0, False
+            antes, caindo = [], False
         anterior = t
-        if not nivel:
-            nivel = med
-            continue
         if not caindo:
-            if nivel - med >= 80:
-                caindo, fundo = True, med
+            nivel = max(antes, default=med)
+            if nivel - med >= 100:
+                caindo, fundo, antes = True, med, []
                 if t > desde:
                     novas.append(Evento(t, QUEDA, nivel))
             else:
-                nivel = med
+                antes = [*antes, med][-3:]
+        elif med - fundo >= 100:
+            caindo, antes = False, [med]
+            if t > desde:
+                novas.append(Evento(t, VOLTOU, fundo))
         else:
-            if med - fundo >= 80:
-                caindo, nivel = False, med
-                if t > desde:
-                    novas.append(Evento(t, VOLTOU, fundo))
             fundo = min(fundo, med)
     ja = [e for e in existentes if e.tipo in (QUEDA, VOLTOU)]
     return [n for n in novas if not any(e.tipo == n.tipo and abs(e.t - n.t) <= 600 for e in ja)]

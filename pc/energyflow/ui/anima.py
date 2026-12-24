@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import QEasingCurve, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QGuiApplication
 
@@ -31,3 +33,10 @@ def animar(dono, de: float, ate: float, ms: int, ao_mudar, ao_fim=None) -> QVari
         a.finished.connect(ao_fim)
     a.start(QVariantAnimation.DeletionPolicy.DeleteWhenStopped)
     return a
+
+
+def intervalo(custo_ms: float) -> int:
+    """Um quadro a cada um, dois... quadros do monitor, conforme o peso do desenho:
+    regular e com folga para o outro desenho e o resto da tela."""
+    quadro = quadro_ms()
+    return quadro * max(1, math.ceil(custo_ms * 1.8 / quadro))

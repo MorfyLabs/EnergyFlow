@@ -69,6 +69,21 @@ jobs:
           @{ versao = $versao; sha256 = $soma; notas = ""
              url = "https://github.com/MorfyLabs/EnergyFlow/releases/latest/download/EnergyFlow-Setup.exe"
           } | ConvertTo-Json | Set-Content -Encoding utf8 saida\atualizacao-pc.json
+      - name: Captura do instalador aberto
+        shell: pwsh
+        run: |
+          Start-Process saida\EnergyFlow-Setup.exe
+          Start-Sleep -Seconds 12
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $foto = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($foto).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+          $foto.Save("$PWD\saida\instalador.png")
+          Get-Process EnergyFlow-Setup* -ErrorAction SilentlyContinue | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tela-instalador
+          path: pc/saida/instalador.png
       - name: Confere se o instalador instala
         shell: pwsh
         run: |

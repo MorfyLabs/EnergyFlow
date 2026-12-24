@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import random
+import time
 from bisect import bisect_left
 from math import cos, sin
 
@@ -914,7 +915,15 @@ class MascoteWidget(QWidget):
     def mousePressEvent(self, e) -> None:
         self.mascote.cutucar()
 
+    custo = 0.0  # ms por desenho, suavizado
+
     def paintEvent(self, e) -> None:
-        import time
+        inicio = time.monotonic()
         p = QPainter(self)
-        self.mascote.pintar(p, self.width(), self.height(), time.monotonic())
+        self.mascote.pintar(p, self.width(), self.height(), inicio)
+        p.end()
+        self.custo += ((time.monotonic() - inicio) * 1000 - self.custo) * .1
+        if self._relogio.isActive():
+            ritmo = anima.intervalo(self.custo)
+            if ritmo != self._relogio.interval():
+                self._relogio.setInterval(ritmo)

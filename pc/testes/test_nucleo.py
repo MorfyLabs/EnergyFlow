@@ -131,3 +131,41 @@ def test_atualizacao():
         pass
     else:
         raise AssertionError("aceitou endereço de fora")
+
+
+def test_queda_dividida_em_duas_medias():
+    linhas = [(t, mv, mv, mv) for t, mv in zip(range(0, 1800, 300), (12400, 12400, 12340, 12280, 12270, 12260))]
+    assert [(e.tipo, e.t) for e in eventos.reconstruir(linhas, 0, [])] == [(eventos.QUEDA, 900)]
+
+
+def test_acordar_o_computador_nao_vira_alarme(tmp_path):
+    agora, avisos = [1000.0], []
+    e = Estado(Banco(str(tmp_path / "b.db")), dict(PADRAO, ip="1.2.3.4"), avisos.append,
+               agora=lambda: agora[0], relogio=lambda: agora[0])
+    e.aplicar({"tensao": 12.4})
+    agora[0] += 3600  # suspenso por uma hora
+    e.aplicar(None)
+    assert eventos.SEM_SINAL not in avisos
+    for _ in range(60):
+        agora[0] += 2
+        e.aplicar(None)
+    assert avisos.count(eventos.SEM_SINAL) == 1
+
+
+def test_resposta_cortada_nao_derruba():
+    servidor = socket.socket()
+    servidor.bind(("127.0.0.1", 0))
+    servidor.listen()
+
+    def cortar():
+        for resposta in (b"HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n{\"ten", b"lixo\r\n\r\n"):
+            c, _ = servidor.accept()
+            c.recv(1000)
+            c.sendall(resposta)
+            c.close()
+
+    threading.Thread(target=cortar, daemon=True).start()
+    ip = f"127.0.0.1:{servidor.getsockname()[1]}"
+    assert rede.ler(ip) is None
+    assert rede.ler(ip) is None
+    servidor.close()

@@ -16,7 +16,7 @@ from ..nucleo import eventos
 from ..nucleo.detector import CARREGANDO, DESCARREGANDO, porcentagem
 from ..nucleo.eixo import DIA
 from ..nucleo.estado import Estado, duracao
-from . import anima, tema
+from . import anima, logo, tema
 from .graficos import Grafico, fuso
 from .mascote import (ATENTO, DORMINDO, ESPECIAIS, FELIZ, MODELOS, PREOCUPADO, MascoteWidget)
 from .mascote import CARREGANDO as HUMOR_CARREGANDO
@@ -680,10 +680,11 @@ class Janela(QWidget):
         lateral = Cartao()
         lateral.setFixedWidth(230)
         topo = QHBoxLayout()
-        logo = MascoteWidget(estado.prefs.get("modelo", 0), parado=True)
-        logo.mascote.definir(72, True, FELIZ, 20, 0)
-        logo.setFixedSize(64, 64)
-        topo.addWidget(logo)
+        marca = QLabel()
+        imagem = logo.imagem(round(44 * self.devicePixelRatioF()))
+        imagem.setDevicePixelRatio(self.devicePixelRatioF())
+        marca.setPixmap(imagem)
+        topo.addWidget(marca)
         topo.addWidget(rotulo("EnergyFlow", "secao"), 1)
         lateral.corpo.addLayout(topo)
         self.botoes = QButtonGroup(self)
